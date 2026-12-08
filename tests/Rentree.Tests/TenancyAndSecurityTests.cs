@@ -11,7 +11,7 @@ namespace Rentree.Tests;
 public sealed class TenancyAndSecurityTests(PostgresFixture pg)
 {
     [Fact]
-    public async Task Un_lien_d_une_organisation_ne_peut_pas_reserver_chez_une_autre()
+    public async Task A_link_from_one_organization_cannot_book_at_another()
     {
         await using var app = await TestApp.StartAsync(pg);
         var (mine, _) = await app.TenantAsync("college-horizon");
@@ -27,7 +27,7 @@ public sealed class TenancyAndSecurityTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task Sans_locataire_fixe_les_requetes_ne_voient_rien()
+    public async Task Without_a_tenant_set_queries_see_nothing()
     {
         await using var app = await TestApp.StartAsync(pg);
         Assert.Equal(0, await app.Db(db => db.Slots.CountAsync()));
@@ -35,7 +35,7 @@ public sealed class TenancyAndSecurityTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task Un_lien_modifie_ou_expire_est_refuse()
+    public async Task A_tampered_or_expired_link_is_rejected()
     {
         await using var app = await TestApp.StartAsync(pg);
         var link = await app.CandidateAsync("college-horizon");
@@ -52,7 +52,7 @@ public sealed class TenancyAndSecurityTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task Une_notification_Graph_avec_un_mauvais_clientState_est_rejetee()
+    public async Task A_Graph_notification_with_a_wrong_clientState_is_rejected()
     {
         await using var app = await TestApp.StartAsync(pg);
         var sub = await app.Db(db => db.CalendarSubscriptions.FirstAsync());

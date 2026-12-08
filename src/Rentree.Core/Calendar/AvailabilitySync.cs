@@ -184,7 +184,7 @@ public sealed class AvailabilitySync(
 
             var link = links.Create(new CandidateLink(tenantId, b.CampaignId, b.CandidateId, b.CandidateEmail, DateTimeOffset.UtcNow.AddDays(14)));
             db.Outbox.Add(Outbox.Message(tenantId, MessageTypes.Notify, SessionKeys.Notification(tenantId, b.CandidateEmail),
-                new Notify(b.CandidateEmail, "entrevue-a-replanifier", new() { ["startsAt"] = slot.StartsAt.ToString("O"), ["token"] = link })));
+                new Notify(b.CandidateEmail, "interview-needs-rescheduling", new() { ["startsAt"] = slot.StartsAt.ToString("O"), ["token"] = link })));
         }
 
         await Release(slot.Id, ct);

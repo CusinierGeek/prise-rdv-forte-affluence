@@ -27,7 +27,7 @@ public sealed class MessageDispatcher(IServiceScopeFactory scopes, ILogger<Messa
         await using var scope = scopes.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<ITenantContext>().Set(message.TenantId);
         var handler = scope.ServiceProvider.GetServices<IMessageHandler>().FirstOrDefault(h => h.Type == message.Type)
-            ?? throw new InvalidOperationException($"Aucun gestionnaire pour « {message.Type} ».");
+            ?? throw new InvalidOperationException($"No handler for '{message.Type}'.");
         using var _ = log.BeginScope(new Dictionary<string, object>
         {
             ["TenantId"] = message.TenantId, ["MessageId"] = message.MessageId, ["MessageType"] = message.Type,

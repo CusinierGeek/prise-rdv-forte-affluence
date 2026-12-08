@@ -39,7 +39,7 @@ public sealed class FakeGraphCalendar(FakeGraphOptions? options = null) : ICalen
         if (_o.AmbiguousFailureRate > 0 && Random.Shared.NextDouble() < _o.AmbiguousFailureRate)
         {
             Interlocked.Increment(ref _ambiguous);
-            throw new TimeoutException("Graph : délai dépassé (l'événement a pourtant été créé).");
+            throw new TimeoutException("Graph: request timed out (the event was created anyway).");
         }
         return e;
     }

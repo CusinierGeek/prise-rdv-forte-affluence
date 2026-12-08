@@ -18,7 +18,7 @@ public static class ServiceCollectionExtensions
     /// <summary>What the API and the worker need: data, domain, integrations.</summary>
     public static IServiceCollection AddRentreeCore(this IServiceCollection s, IConfiguration config)
     {
-        var cs = config.GetConnectionString("Rentree") ?? throw new InvalidOperationException("ConnectionStrings:Rentree est requis.");
+        var cs = config.GetConnectionString("Rentree") ?? throw new InvalidOperationException("ConnectionStrings:Rentree is required.");
         // No EnableRetryOnFailure: blindly replaying a booking transaction could double a side effect.
         // A transient error surfaces to the client, which retries; booking is idempotent.
         s.AddDbContext<RentreeDb>(o => o.UseNpgsql(cs));
@@ -39,7 +39,7 @@ public static class ServiceCollectionExtensions
         // External integrations: simulated here (real adapters plug in behind the same interfaces).
         var provider = config["Calendar:Provider"] ?? "Fake";
         if (provider != "Fake")
-            throw new NotSupportedException("Seul le fournisseur « Fake » est inclus. Voir docs/architecture.md pour l'adaptateur Microsoft Graph.");
+            throw new NotSupportedException("Only the 'Fake' provider is included. See docs/architecture.md for the Microsoft Graph adapter.");
         // The simulator is tuned through configuration (Calendar:Fake:AmbiguousFailureRate, etc.) for chaos runs.
         s.AddSingleton(config.GetSection("Calendar:Fake").Get<FakeGraphOptions>() ?? new FakeGraphOptions());
         s.AddSingleton<FakeGraphCalendar>();

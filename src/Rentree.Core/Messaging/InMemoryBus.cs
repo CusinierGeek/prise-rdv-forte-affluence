@@ -62,18 +62,18 @@ public sealed class InMemoryBus : BackgroundService, IMessageBus
             }
             catch (RetryLaterException ex)
             {
-                _log.LogInformation("{Type} reporté de {Delay} : {Reason}", message.Type, ex.Delay, ex.Message);
+                _log.LogInformation("{Type} deferred by {Delay}: {Reason}", message.Type, ex.Delay, ex.Message);
                 await ScheduleAsync(message with { Attempt = message.Attempt + 1 }, DateTimeOffset.UtcNow + ex.Delay, ct);
             }
             catch (Exception ex) when (message.Attempt + 1 < MaxAttempts && !ct.IsCancellationRequested)
             {
                 var backoff = TimeSpan.FromMilliseconds(200 * Math.Pow(2, message.Attempt));
-                _log.LogWarning(ex, "{Type} en échec (tentative {Attempt}), nouvel essai dans {Backoff}", message.Type, message.Attempt + 1, backoff);
+                _log.LogWarning(ex, "{Type} failed (attempt {Attempt}), retrying in {Backoff}", message.Type, message.Attempt + 1, backoff);
                 await ScheduleAsync(message with { Attempt = message.Attempt + 1 }, DateTimeOffset.UtcNow + backoff, ct);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                _log.LogError(ex, "{Type} envoyé en file de lettres mortes", message.Type);
+                _log.LogError(ex, "{Type} sent to the dead-letter queue", message.Type);
                 DeadLetters.Enqueue((message, ex.Message));
             }
             finally

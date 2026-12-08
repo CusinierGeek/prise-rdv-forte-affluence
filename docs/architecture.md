@@ -101,15 +101,15 @@ sequenceDiagram
 
 | Garantie | Mécanisme | Testé par |
 |---|---|---|
-| Jamais plus de réservations que de places | `UPDATE` conditionnel + `SKIP LOCKED` + `CHECK (BookedCount <= Capacity)` | `Deux_cents_candidats_a_la_meme_heure…`, `Plages_de_groupe…` |
-| Un candidat = une réservation | index unique partiel, et rollback qui annule l'incrément | `Le_meme_candidat_qui_clique_partout…` |
-| Annuler deux fois ne libère qu'une place | transition d'état conditionnelle (`WHERE Status = Confirmed`) | `Deux_annulations_simultanees…` |
-| « Première place libre » remplit tout, sans conflit | `SKIP LOCKED` sur toute la campagne | `Premiere_place_libre…` |
-| Aucune fuite entre locataires | locataire issu du jeton, filtres EF fermés par défaut, `TenantId` explicite dans le SQL brut | `Un_lien_d_une_organisation…`, `Sans_locataire_fixe…` |
-| Une seule invitation Teams par réservation | outbox + recherche par propriété étendue avant création + session par intervieweur + détection des doublons ; 429 → replanification | `Une_reservation_envoie_exactement_une_invitation…`, `Reponse_perdue…`, `Message_livre_plusieurs_fois…`, `Les_429_de_Graph…`, `Annulation_par_le_candidat…` |
-| Réattribution sans double invitation | nouvelle invitation chaînée après l'annulation (`ThenInviteSlotId`), messages périmés ignorés | `Rencontre_Outlook_sur_une_entrevue_reattribuee…` (vérifie `DuplicateInvitations == 0`) |
-| Exchange a le dernier mot | revérification avant d'inviter, webhook + recalcul idempotent + réconciliation, suppression par l'intervieweur respectée | `Rencontre_ajoutee_avant_l_invitation…`, `L_intervieweur_supprime_l_entrevue…`, `Rencontre_Outlook_et_aucun_collegue…`, `Politique_AskCandidate…`, `Rencontre_supprimee…`, `Webhook_perdu…` |
-| Webhook falsifié rejeté | `clientState` propre à chaque abonnement, comparaison à temps constant | `Une_notification_Graph_avec_un_mauvais_clientState…` |
+| Jamais plus de réservations que de places | `UPDATE` conditionnel + `SKIP LOCKED` + `CHECK (BookedCount <= Capacity)` | `Two_hundred_candidates_at_the_same_time_exactly_as_many_winners_as_spots`, `Group_slots_capacity_is_never_exceeded` |
+| Un candidat = une réservation | index unique partiel, et rollback qui annule l'incrément | `Same_candidate_clicking_everywhere_at_once_gets_a_single_booking` |
+| Annuler deux fois ne libère qu'une place | transition d'état conditionnelle (`WHERE Status = Confirmed`) | `Two_simultaneous_cancellations_free_the_spot_only_once` |
+| « Première place libre » remplit tout, sans conflit | `SKIP LOCKED` sur toute la campagne | `First_available_fills_the_whole_campaign_without_any_conflict` |
+| Aucune fuite entre locataires | locataire issu du jeton, filtres EF fermés par défaut, `TenantId` explicite dans le SQL brut | `A_link_from_one_organization_cannot_book_at_another`, `Without_a_tenant_set_queries_see_nothing` |
+| Une seule invitation Teams par réservation | outbox + recherche par propriété étendue avant création + session par intervieweur + détection des doublons ; 429 → replanification | `A_booking_sends_exactly_one_Teams_invitation`, `Lost_response_after_creation_the_retry_does_not_resend_the_invitation`, `Message_delivered_several_times_in_parallel_single_invitation`, `Graph_429s_delay_invitations_without_losing_or_duplicating_any`, `Candidate_cancellation_sends_a_single_cancellation` |
+| Réattribution sans double invitation | nouvelle invitation chaînée après l'annulation (`ThenInviteSlotId`), messages périmés ignorés | `Outlook_meeting_over_an_interview_reassigns_it_to_a_free_colleague_at_the_same_time` (vérifie `DuplicateInvitations == 0`) |
+| Exchange a le dernier mot | revérification avant d'inviter, webhook + recalcul idempotent + réconciliation, suppression par l'intervieweur respectée | `Meeting_added_before_the_invitation_and_webhook_not_yet_arrived_no_invitation_to_the_busy_interviewer`, `Interviewer_deletes_the_interview_in_Outlook_the_booking_is_reassigned`, `Outlook_meeting_and_no_free_colleague_the_candidate_picks_another_time`, `AskCandidate_policy_the_candidate_chooses_even_if_a_colleague_is_free`, `Meeting_deleted_in_Outlook_the_slot_becomes_available_again`, `Lost_webhook_reconciliation_catches_up` |
+| Webhook falsifié rejeté | `clientState` propre à chaque abonnement, comparaison à temps constant | `A_Graph_notification_with_a_wrong_clientState_is_rejected` |
 
 ## 4. L'adaptateur Microsoft Graph réel (à écrire)
 

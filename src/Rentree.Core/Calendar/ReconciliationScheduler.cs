@@ -26,8 +26,8 @@ public sealed class ReconciliationScheduler(IServiceScopeFactory scopes, OutboxS
         using var timer = new PeriodicTimer(options.Value.Interval);
         while (await timer.WaitForNextTickAsync(ct))
         {
-            try { log.LogInformation("{Count} réconciliations planifiées", await ScheduleAllAsync(ct)); }
-            catch (Exception ex) when (!ct.IsCancellationRequested) { log.LogError(ex, "Échec de la planification des réconciliations"); }
+            try { log.LogInformation("{Count} reconciliations scheduled", await ScheduleAllAsync(ct)); }
+            catch (Exception ex) when (!ct.IsCancellationRequested) { log.LogError(ex, "Failed to schedule reconciliations"); }
         }
     }
 

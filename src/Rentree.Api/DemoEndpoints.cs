@@ -32,7 +32,7 @@ public static class DemoEndpoints
             var links = Enumerable.Range(1, Math.Clamp(req.Count, 1, 50_000)).Select(i =>
             {
                 var id = $"cand-{batch}-{i:0000}";
-                var email = $"{id}@candidats.example";
+                var email = $"{id}@candidates.example";
                 return new LinkDto(id, email, signer.Create(new CandidateLink(t.Id, campaign.Id, id, email, DateTimeOffset.UtcNow.AddDays(14))));
             });
             return Results.Ok(links);

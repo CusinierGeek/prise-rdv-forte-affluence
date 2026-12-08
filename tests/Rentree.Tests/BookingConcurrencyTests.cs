@@ -9,7 +9,7 @@ namespace Rentree.Tests;
 public sealed class BookingConcurrencyTests(PostgresFixture pg)
 {
     [Fact]
-    public async Task Deux_cents_candidats_a_la_meme_heure_exactement_autant_de_gagnants_que_de_places()
+    public async Task Two_hundred_candidates_at_the_same_time_exactly_as_many_winners_as_spots()
     {
         await using var app = await TestApp.StartAsync(pg);
         var (tenant, _) = await app.TenantAsync("college-horizon");
@@ -32,7 +32,7 @@ public sealed class BookingConcurrencyTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task Plages_de_groupe_la_capacite_n_est_jamais_depassee()
+    public async Task Group_slots_capacity_is_never_exceeded()
     {
         await using var app = await TestApp.StartAsync(pg);
         var (tenant, _) = await app.TenantAsync("college-horizon");
@@ -49,7 +49,7 @@ public sealed class BookingConcurrencyTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task Le_meme_candidat_qui_clique_partout_en_meme_temps_obtient_une_seule_reservation()
+    public async Task Same_candidate_clicking_everywhere_at_once_gets_a_single_booking()
     {
         await using var app = await TestApp.StartAsync(pg);
         var (tenant, _) = await app.TenantAsync("college-horizon");
@@ -67,7 +67,7 @@ public sealed class BookingConcurrencyTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task Deux_annulations_simultanees_ne_liberent_la_place_qu_une_fois()
+    public async Task Two_simultaneous_cancellations_free_the_spot_only_once()
     {
         await using var app = await TestApp.StartAsync(pg);
         var (tenant, _) = await app.TenantAsync("college-horizon");
@@ -90,7 +90,7 @@ public sealed class BookingConcurrencyTests(PostgresFixture pg)
 public sealed class FirstAvailableTests(PostgresFixture pg)
 {
     [Fact]
-    public async Task Premiere_place_libre_remplit_toute_la_campagne_sans_aucun_conflit()
+    public async Task First_available_fills_the_whole_campaign_without_any_conflict()
     {
         await using var app = await TestApp.StartAsync(pg);
         var (tenant, _) = await app.TenantAsync("college-horizon");

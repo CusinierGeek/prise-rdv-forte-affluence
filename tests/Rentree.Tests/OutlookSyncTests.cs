@@ -18,7 +18,7 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
     // ---------- The Teams invitation goes out only once ----------
 
     [Fact]
-    public async Task Une_reservation_envoie_exactement_une_invitation_Teams()
+    public async Task A_booking_sends_exactly_one_Teams_invitation()
     {
         await using var app = await TestApp.StartAsync(pg);
         var (slot, candidate) = await BookFirstAsync(app, "college-horizon");
@@ -30,11 +30,11 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
         Assert.Equal(1, app.Graph.InvitationsSent);
         Assert.Equal(CalendarSyncStatus.Synced, (await BookingAsync(app)).CalendarSync);
         // The platform email is an acknowledgment, not a second invitation.
-        Assert.Single(app.Notifier.Sent, n => n.Notification.To == candidate.Email && n.Notification.Template == "place-retenue");
+        Assert.Single(app.Notifier.Sent, n => n.Notification.To == candidate.Email && n.Notification.Template == "spot-held");
     }
 
     [Fact]
-    public async Task Reponse_perdue_apres_creation_le_nouvel_essai_ne_renvoie_pas_l_invitation()
+    public async Task Lost_response_after_creation_the_retry_does_not_resend_the_invitation()
     {
         // Every creation succeeds at Exchange, but the HTTP response is lost (timeout).
         await using var app = await TestApp.StartAsync(pg, NoLatency(ambiguous: 1.0));
@@ -50,7 +50,7 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task Message_livre_plusieurs_fois_en_parallele_une_seule_invitation()
+    public async Task Message_delivered_several_times_in_parallel_single_invitation()
     {
         await using var app = await TestApp.StartAsync(pg);
         await BookFirstAsync(app, "college-horizon");
@@ -64,7 +64,7 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task Les_429_de_Graph_retardent_les_invitations_sans_en_perdre_ni_en_dupliquer()
+    public async Task Graph_429s_delay_invitations_without_losing_or_duplicating_any()
     {
         await using var app = await TestApp.StartAsync(pg, new FakeGraphOptions
         {
@@ -85,7 +85,7 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task Annulation_par_le_candidat_une_seule_annulation_envoyee()
+    public async Task Candidate_cancellation_sends_a_single_cancellation()
     {
         await using var app = await TestApp.StartAsync(pg);
         var (_, candidate) = await BookFirstAsync(app, "college-horizon");
@@ -101,7 +101,7 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
     // ---------- The Exchange calendar has the last word ----------
 
     [Fact]
-    public async Task Rencontre_Outlook_sur_une_entrevue_reattribuee_a_un_collegue_libre_a_la_meme_heure()
+    public async Task Outlook_meeting_over_an_interview_reassigns_it_to_a_free_colleague_at_the_same_time()
     {
         await using var app = await TestApp.StartAsync(pg); // ReassignThenAsk
         var (slot, _) = await BookFirstAsync(app, "college-horizon");
@@ -124,7 +124,7 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task Rencontre_Outlook_et_aucun_collegue_libre_le_candidat_choisit_une_autre_heure()
+    public async Task Outlook_meeting_and_no_free_colleague_the_candidate_picks_another_time()
     {
         await using var app = await TestApp.StartAsync(pg); // ReassignThenAsk, but everyone is busy at 9 a.m.
         var (tenant, _) = await app.TenantAsync("college-horizon");
@@ -139,12 +139,12 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
 
         var moved = await app.Db(db => db.Bookings.IgnoreQueryFilters().SingleAsync(b => b.Id == first.Booking!.Id));
         Assert.Equal(BookingStatus.NeedsReschedule, moved.Status);
-        var mail = Assert.Single(app.Notifier.Sent, n => n.Notification.Template == "entrevue-a-replanifier");
+        var mail = Assert.Single(app.Notifier.Sent, n => n.Notification.Template == "interview-needs-rescheduling");
         Assert.True(app.Signer.TryRead(mail.Notification.Data["token"], out _));
     }
 
     [Fact]
-    public async Task Politique_AskCandidate_le_candidat_choisit_meme_si_un_collegue_est_libre()
+    public async Task AskCandidate_policy_the_candidate_chooses_even_if_a_colleague_is_free()
     {
         await using var app = await TestApp.StartAsync(pg);
         var (slot, candidate) = await BookFirstAsync(app, "sante-boreal");
@@ -162,7 +162,7 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task Rencontre_ajoutee_avant_l_invitation_et_webhook_pas_encore_arrive_aucune_invitation_chez_l_intervieweur_occupe()
+    public async Task Meeting_added_before_the_invitation_and_webhook_not_yet_arrived_no_invitation_to_the_busy_interviewer()
     {
         await using var app = await TestApp.StartAsync(pg);
         var (slot, _) = await BookFirstAsync(app, "college-horizon");
@@ -179,7 +179,7 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task L_intervieweur_supprime_l_entrevue_dans_Outlook_la_reservation_est_reattribuee()
+    public async Task Interviewer_deletes_the_interview_in_Outlook_the_booking_is_reassigned()
     {
         await using var app = await TestApp.StartAsync(pg);
         var (slot, _) = await BookFirstAsync(app, "college-horizon");
@@ -199,7 +199,7 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task Rencontre_supprimee_dans_Outlook_la_plage_redevient_disponible()
+    public async Task Meeting_deleted_in_Outlook_the_slot_becomes_available_again()
     {
         await using var app = await TestApp.StartAsync(pg);
         var (tenant, _) = await app.TenantAsync("college-horizon");
@@ -216,7 +216,7 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
     }
 
     [Fact]
-    public async Task Webhook_perdu_la_reconciliation_rattrape_l_ecart()
+    public async Task Lost_webhook_reconciliation_catches_up()
     {
         await using var app = await TestApp.StartAsync(pg);
         var (slot, _) = await BookFirstAsync(app, "college-horizon");

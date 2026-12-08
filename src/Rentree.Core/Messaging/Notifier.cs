@@ -16,7 +16,7 @@ public sealed class FakeNotifier(ILogger<FakeNotifier> log) : INotifier
     public Task SendAsync(Guid tenantId, Notify notification, CancellationToken ct)
     {
         Sent.Enqueue((tenantId, notification));
-        log.LogInformation("Courriel « {Template} » → {To}", notification.Template, notification.To);
+        log.LogInformation("Email '{Template}' → {To}", notification.Template, notification.To);
         return Task.CompletedTask;
     }
 }

@@ -44,7 +44,7 @@ public sealed class OutboxDispatcher(IServiceScopeFactory scopes, IMessageBus bu
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
             catch (Exception ex)
             {
-                log.LogError(ex, "Échec du répartiteur d'outbox");
+                log.LogError(ex, "Outbox dispatcher failed");
                 await Task.Delay(TimeSpan.FromSeconds(1), ct);
             }
         }

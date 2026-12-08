@@ -97,7 +97,7 @@ public sealed class TestApp : IAsyncDisposable
     {
         var (t, c) = await TenantAsync(slug);
         id ??= $"cand-{Guid.NewGuid():N}";
-        return new CandidateLink(t.Id, c.Id, id, $"{id}@candidats.example", DateTimeOffset.UtcNow.AddDays(1));
+        return new CandidateLink(t.Id, c.Id, id, $"{id}@candidates.example", DateTimeOffset.UtcNow.AddDays(1));
     }
 
     public Task<List<Slot>> SlotsAsync(Guid tenantId) =>

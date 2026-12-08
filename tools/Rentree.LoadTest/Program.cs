@@ -28,7 +28,7 @@ var http = new HttpClient(new SocketsHttpHandler { MaxConnectionsPerServer = 200
 var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
 var links = await (await http.PostAsJsonAsync("/dev/links", new { tenant, count })).Content.ReadFromJsonAsync<List<Link>>(json) ?? [];
-Console.WriteLine($"{links.Count} liens générés pour « {tenant} ». Départ {(spread == TimeSpan.Zero ? "simultané" : $"étalé sur {spread.TotalSeconds:0} s")}.");
+Console.WriteLine($"{links.Count} links generated for '{tenant}'. Start: {(spread == TimeSpan.Zero ? "simultaneous" : $"spread over {spread.TotalSeconds:0} s")}.");
 
 var pageLatency = new ConcurrentBag<double>();
 var bookLatency = new ConcurrentBag<double>();
@@ -58,7 +58,7 @@ var outlook = Task.Run(async () =>
         var res = await http.PostAsJsonAsync("/dev/outlook/meetings", new
         {
             tenant, mailbox = mailboxes[Random.Shared.Next(mailboxes.Count)],
-            startsAt = times[Random.Shared.Next(times.Count)].StartsAt, minutes = 60, subject = "Rencontre ajoutée dans Outlook",
+            startsAt = times[Random.Shared.Next(times.Count)].StartsAt, minutes = 60, subject = "Meeting added in Outlook",
         });
         if (res.IsSuccessStatusCode) added++;
     }
@@ -70,18 +70,18 @@ var meetingsAdded = await outlook;
 var elapsed = clock.Elapsed;
 
 Console.WriteLine();
-Console.WriteLine($"Terminé en {elapsed.TotalSeconds:0.0} s");
+Console.WriteLine($"Done in {elapsed.TotalSeconds:0.0} s");
 foreach (var (k, v) in outcomes.OrderBy(x => x.Key)) Console.WriteLine($"  {k,-28} {v,5}");
-Console.WriteLine($"  conflits 409 absorbés        {conflicts,5}");
-Console.WriteLine($"  429 (limite du locataire)    {throttled,5}");
-if (meetings > 0) Console.WriteLine($"  rencontres Outlook ajoutées  {meetingsAdded,5}  (pendant la rafale)");
+Console.WriteLine($"  409 conflicts absorbed       {conflicts,5}");
+Console.WriteLine($"  429 (tenant rate limit)      {throttled,5}");
+if (meetings > 0) Console.WriteLine($"  Outlook meetings added      {meetingsAdded,5}  (during the burst)");
 Console.WriteLine();
-Print("GET  page (plages)", pageLatency);
-Print("POST réservation", bookLatency);
+Print("GET  page (times)", pageLatency);
+Print("POST booking", bookLatency);
 
 // External effects (Outlook, emails) happen in the background: how long until everything is in sync?
 Console.WriteLine();
-Console.WriteLine("Attente de la synchronisation Outlook et des courriels…");
+Console.WriteLine("Waiting for Outlook and email sync…");
 var sync = Stopwatch.StartNew();
 JsonElement stats;
 while (true)
@@ -95,7 +95,7 @@ while (true)
     if (done || sync.Elapsed > TimeSpan.FromMinutes(3)) break;
     await Task.Delay(500);
 }
-Console.WriteLine($"Synchronisé {sync.Elapsed.TotalSeconds:0.0} s après la dernière réservation.");
+Console.WriteLine($"In sync {sync.Elapsed.TotalSeconds:0.0} s after the last booking.");
 Console.WriteLine(JsonSerializer.Serialize(stats, new JsonSerializerOptions { WriteIndented = true }));
 
 var inv = stats.GetProperty("invariants");
@@ -103,8 +103,8 @@ var integration = stats.GetProperty("integration");
 var noDuplicateInvite = integration.GetProperty("duplicateInvitations").GetInt64() == 0;
 var ok = inv.EnumerateObject().All(p => p.Value.GetInt32() == 0) && noDuplicateInvite;
 Console.WriteLine(ok
-    ? "✔ Invariants respectés : aucune surréservation, aucun candidat en double, compteurs exacts, aucune invitation Teams en double."
-    : "✘ INVARIANT VIOLÉ");
+    ? "✔ Invariants hold: no overbooking, no duplicate candidate, exact counters, no duplicate Teams invitation."
+    : "✘ INVARIANT VIOLATED");
 return ok ? 0 : 1;
 
 async Task<string> Candidate(Link link)
@@ -114,9 +114,9 @@ async Task<string> Candidate(Link link)
         var sw = Stopwatch.StartNew();
         var page = await Send(() => http.GetAsync($"/api/b/{link.Token}"));
         pageLatency.Add(sw.Elapsed.TotalMilliseconds);
-        if (!page.IsSuccessStatusCode) return $"erreur page {(int)page.StatusCode}";
+        if (!page.IsSuccessStatusCode) return $"page error {(int)page.StatusCode}";
         var times = (await page.Content.ReadFromJsonAsync<Page>(json))!.Times;
-        if (times.Count == 0) return "complet (aucune plage)";
+        if (times.Count == 0) return "full (no times)";
 
         // The crowd aims at the first 20 times (Monday morning).
         var target = times[Random.Shared.Next(Math.Min(20, times.Count))].StartsAt;
@@ -132,17 +132,17 @@ async Task<string> Candidate(Link link)
             switch (res.StatusCode)
             {
                 case HttpStatusCode.Created:
-                    return attempt == 1 ? "réservé du 1er coup" : firstAvailable ? "réservé (1re place libre)" : "réservé après conflit";
-                case HttpStatusCode.OK: return "déjà réservé";
+                    return attempt == 1 ? "booked on 1st try" : firstAvailable ? "booked (first available)" : "booked after conflict";
+                case HttpStatusCode.OK: return "already booked";
                 case HttpStatusCode.Conflict:
                     Interlocked.Increment(ref conflicts);
-                    if (body?.Alternatives is not { Count: > 0 } alts) return "complet (campagne pleine)";
+                    if (body?.Alternatives is not { Count: > 0 } alts) return "full (campaign full)";
                     target = alts[Random.Shared.Next(alts.Count)].StartsAt;
                     break;
-                default: return $"erreur réservation {(int)res.StatusCode}";
+                default: return $"booking error {(int)res.StatusCode}";
             }
         }
-        return "abandon (6 conflits)";
+        return "gave up (6 conflicts)";
     }
     catch (Exception ex) { return $"exception {ex.GetType().Name}"; }
 }

@@ -18,7 +18,7 @@ public sealed class TenantContext : ITenantContext
     public void Set(Guid tenantId)
     {
         if (TenantId is { } current && current != tenantId)
-            throw new InvalidOperationException("Le locataire d'une portée ne peut pas changer.");
+            throw new InvalidOperationException("A scope's tenant cannot change.");
         TenantId = tenantId;
     }
 }

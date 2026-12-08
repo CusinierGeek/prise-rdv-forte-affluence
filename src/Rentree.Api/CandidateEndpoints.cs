@@ -26,12 +26,12 @@ public static class CandidateEndpoints
         g.MapGet("", async (string token, LinkSigner signer, ITenantContext tenant, TenantCatalog tenants,
             RentreeDb db, BookingService bookings, AvailabilityQuery availability, CancellationToken ct) =>
         {
-            if (!signer.TryRead(token, out var link)) return Results.Problem(statusCode: 401, title: "Lien invalide ou expiré.");
+            if (!signer.TryRead(token, out var link)) return Results.Problem(statusCode: 401, title: "Invalid or expired link.");
             tenant.Set(link.TenantId);
 
             var org = await tenants.GetAsync(link.TenantId, ct);
             var campaign = await db.Campaigns.AsNoTracking().FirstOrDefaultAsync(c => c.Id == link.CampaignId, ct);
-            if (org is null || campaign is null) return Results.Problem(statusCode: 404, title: "Campagne introuvable.");
+            if (org is null || campaign is null) return Results.Problem(statusCode: 404, title: "Campaign not found.");
 
             return Results.Ok(new CandidatePageDto(
                 new OrganizationDto(org.Name, org.PrimaryColor, org.Locale),
@@ -43,8 +43,8 @@ public static class CandidateEndpoints
 
         g.MapPost("/book", async (string token, BookRequest body, LinkSigner signer, BookingService bookings, CancellationToken ct) =>
         {
-            if (!signer.TryRead(token, out var link)) return Results.Problem(statusCode: 401, title: "Lien invalide ou expiré.");
-            if (body.StartsAt is null && !body.FirstAvailable) return Results.Problem(statusCode: 400, title: "Heure requise.");
+            if (!signer.TryRead(token, out var link)) return Results.Problem(statusCode: 401, title: "Invalid or expired link.");
+            if (body.StartsAt is null && !body.FirstAvailable) return Results.Problem(statusCode: 400, title: "A time is required.");
             var r = body.FirstAvailable
                 ? await bookings.BookFirstAvailableAsync(link, body.StartsAt ?? DateTimeOffset.UtcNow, ct)
                 : await bookings.BookAsync(link, body.StartsAt!.Value, ct);
@@ -54,14 +54,14 @@ public static class CandidateEndpoints
                 BookingOutcome.Booked => Results.Json(dto, statusCode: 201),
                 BookingOutcome.AlreadyBooked => Results.Ok(dto),
                 BookingOutcome.SlotTaken => Results.Conflict(dto),
-                _ => Results.Problem(statusCode: 404, title: "Aucune entrevue à cette heure."),
+                _ => Results.Problem(statusCode: 404, title: "No interview at this time."),
             };
         });
 
         g.MapPost("/cancel", async (string token, LinkSigner signer, BookingService bookings, CancellationToken ct) =>
         {
-            if (!signer.TryRead(token, out var link)) return Results.Problem(statusCode: 401, title: "Lien invalide ou expiré.");
-            return await bookings.CancelAsync(link, ct) ? Results.NoContent() : Results.Problem(statusCode: 404, title: "Aucune réservation active.");
+            if (!signer.TryRead(token, out var link)) return Results.Problem(statusCode: 401, title: "Invalid or expired link.");
+            return await bookings.CancelAsync(link, ct) ? Results.NoContent() : Results.Problem(statusCode: 404, title: "No active booking.");
         });
     }
 }

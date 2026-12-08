@@ -103,7 +103,7 @@ public sealed class BookingService(
             SessionKeys.Notification(link.TenantId, link.Email),
             // Immediate acknowledgment ("spot held"), NOT an invitation: the single Teams invitation
             // is sent by Exchange when the interview is created in the interviewer's calendar.
-            new Notify(link.Email, "place-retenue", new() { ["startsAt"] = claimed.StartsAt.ToString("O") })));
+            new Notify(link.Email, "spot-held", new() { ["startsAt"] = claimed.StartsAt.ToString("O") })));
 
         try
         {

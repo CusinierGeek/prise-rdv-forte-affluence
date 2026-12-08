@@ -30,7 +30,7 @@ public sealed class GraphWebhookIngest(RentreeDb db, OutboxSignal signal, ILogge
             if (!subs.TryGetValue(n.SubscriptionId, out var sub) || !SameSecret(sub.ClientState, n.ClientState))
             {
                 rejected++;
-                log.LogWarning("Notification Graph rejetée (abonnement {Subscription})", n.SubscriptionId);
+                log.LogWarning("Graph notification rejected (subscription {Subscription})", n.SubscriptionId);
                 continue;
             }
             var eventId = n.ResourceData?.Id ?? n.Resource.Split('/', StringSplitOptions.RemoveEmptyEntries).Last();
