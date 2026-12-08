@@ -9,6 +9,7 @@ export type BookResult =
   | { kind: "booked"; booking: BookingView }
   | { kind: "taken"; alternatives: TimeOption[] }
   | { kind: "full" }
+  | { kind: "gone" }
   | { kind: "busy" }
   | { kind: "invalid" };
 
@@ -18,8 +19,9 @@ export async function bookAction(token: string, startsAt: string | null, firstAv
   if (res.status === 401) return { kind: "invalid" };
   const { outcome, booking, alternatives } = res.data;
   if ((outcome === "Booked" || outcome === "AlreadyBooked") && booking) return { kind: "booked", booking };
-  if (outcome === "SlotTaken" && alternatives.length > 0) return { kind: "taken", alternatives };
-  return { kind: "full" };
+  if (outcome === "SlotTaken") return alternatives.length > 0 ? { kind: "taken", alternatives } : { kind: "full" };
+  // NotFound: no interview exists at this time any more (the campaign changed since the page loaded).
+  return { kind: "gone" };
 }
 
 export async function cancelAction(token: string): Promise<boolean> {

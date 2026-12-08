@@ -2,6 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { addOutlookMeeting, createDemoLink } from "@/lib/api";
+import { formatFullInline } from "@/lib/format";
+
+export type OutlookResult = { ok: boolean; text: string } | null;
 
 export async function openAsNewCandidate(formData: FormData) {
   const token = await createDemoLink(String(formData.get("tenant")));
@@ -9,13 +12,17 @@ export async function openAsNewCandidate(formData: FormData) {
 }
 
 /** Simulates the interviewer adding a meeting in Outlook; the API then receives the Graph notification. */
-export async function blockInOutlook(formData: FormData) {
-  await addOutlookMeeting(
-    String(formData.get("tenant")),
-    String(formData.get("mailbox")),
-    zonedToUtc(String(formData.get("startsAtLocal")), "America/Toronto"),
-    Number(formData.get("minutes") ?? 60),
-  );
+export async function blockInOutlook(_prev: OutlookResult, formData: FormData): Promise<OutlookResult> {
+  const mailbox = String(formData.get("mailbox"));
+  const minutes = Number(formData.get("minutes") ?? 60);
+  const startsAt = zonedToUtc(String(formData.get("startsAtLocal")), "America/Toronto");
+  try {
+    await addOutlookMeeting(String(formData.get("tenant")), mailbox, startsAt, minutes);
+  } catch (e) {
+    return { ok: false, text: `La rencontre n’a pas été ajoutée : ${e instanceof Error ? e.message : "l’API ne répond pas"}.` };
+  }
+  const duration = minutes >= 60 ? `${minutes / 60} h` : `${minutes} min`;
+  return { ok: true, text: `Ajoutée à l’agenda de ${mailbox.split("@")[0]} : ${formatFullInline(startsAt, "America/Toronto")} (${duration}).` };
 }
 
 /** "2027-01-11T09:00" entered in Toronto time → UTC instant (handles daylight saving time). */

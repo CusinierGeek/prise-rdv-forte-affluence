@@ -1,12 +1,12 @@
 import { Suspense } from "react";
 import { getDemoTenants } from "@/lib/api";
-import { blockInOutlook, openAsNewCandidate } from "./demo-actions";
+import { NewCandidateForm, OutlookForm } from "./tenant-forms";
 
 // Demo page: play the candidate who receives their link, or the interviewer who adds a meeting in Outlook.
 export default function Home() {
   return (
     <main className="shell">
-      <section className="card">
+      <section className="intro">
         <p className="eyebrow">Démo</p>
         <h1>Mille candidats, la même minute</h1>
         <p className="muted">
@@ -37,32 +37,8 @@ async function Tenants() {
             Outlook a le dernier mot. En cas de conflit :{" "}
             {t.conflictResolution === "ReassignThenAsk" ? "réattribuer à un collègue libre à la même heure" : "le candidat choisit une autre heure"}
           </p>
-          <form action={openAsNewCandidate}>
-            <input type="hidden" name="tenant" value={t.slug} />
-            <button className="primary">Ouvrir comme nouveau candidat</button>
-          </form>
-          <form action={blockInOutlook} className="outlook">
-            <input type="hidden" name="tenant" value={t.slug} />
-            <label>
-              Intervieweur
-              <select name="mailbox" defaultValue={t.mailboxes[0]}>
-                {t.mailboxes.map((m) => <option key={m}>{m}</option>)}
-              </select>
-            </label>
-            <label>
-              Rencontre Outlook (début, heure de l’Est)
-              <input type="datetime-local" name="startsAtLocal" required />
-            </label>
-            <label>
-              Durée
-              <select name="minutes" defaultValue="60">
-                <option value="30">30 min</option>
-                <option value="60">1 h</option>
-                <option value="120">2 h</option>
-              </select>
-            </label>
-            <button className="secondary">Ajouter dans Outlook (simulé)</button>
-          </form>
+          <NewCandidateForm tenant={t.slug} />
+          <OutlookForm tenant={t.slug} mailboxes={t.mailboxes} />
         </article>
       ))}
     </div>

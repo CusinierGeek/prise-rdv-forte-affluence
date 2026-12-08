@@ -2,8 +2,10 @@
 
 import { useMemo, useState, useTransition } from "react";
 import type { BookingView, CandidatePage, TimeOption } from "@/lib/api";
-import { dayKey, formatDay, formatFull, formatTime } from "@/lib/format";
+import { dayKey, formatDay, formatFull, formatFullInline, formatTime } from "@/lib/format";
 import { bookAction, cancelAction } from "./actions";
+
+const LOW_SEATS = 3;
 
 type Notice = { tone: "info" | "warn" | "error"; text: string } | null;
 
@@ -35,10 +37,18 @@ export function Booker({ token, initial }: { token: string; initial: CandidatePa
       setNotice(null);
       // At 9 a.m. the organization's rate limit may answer 429: retry quietly.
       for (let attempt = 0; attempt < 4; attempt++) {
-        const r = await bookAction(token, startsAt, firstAvailable);
+        let r: Awaited<ReturnType<typeof bookAction>>;
+        try {
+          r = await bookAction(token, startsAt, firstAvailable);
+        } catch {
+          // API down or 5xx: keep the page and the candidate's choice, say what to do.
+          setNotice({ tone: "error", text: "Le serveur de réservation ne répond pas. Votre choix est conservé : réessayez dans un instant." });
+          return;
+        }
         switch (r.kind) {
           case "booked":
             setBooking(r.booking);
+            setNotice(null);
             setAlternatives(null);
             setSelected(null);
             return;
@@ -52,7 +62,12 @@ export function Booker({ token, initial }: { token: string; initial: CandidatePa
           case "full":
             setTimes([]);
             setAlternatives(null);
-            setNotice({ tone: "error", text: "Toutes les entrevues sont réservées. L’équipe de recrutement vous contactera." });
+            setNotice({ tone: "error", text: "Toutes les entrevues sont réservées. Communiquez avec l’équipe de recrutement pour trouver une autre solution." });
+            return;
+          case "gone":
+            setTimes((prev) => prev.filter((t) => t.startsAt !== startsAt));
+            setSelected(null);
+            setNotice({ tone: "warn", text: "Cette heure n’est plus offerte. Choisissez-en une autre ci-dessous." });
             return;
           case "invalid":
             setNotice({ tone: "error", text: "Ce lien n’est plus valide." });
@@ -68,8 +83,11 @@ export function Booker({ token, initial }: { token: string; initial: CandidatePa
 
   function cancel() {
     startTransition(async () => {
+      setNotice(null);
       // Reload: the list of times must reflect the spot that was just freed.
-      if (await cancelAction(token)) window.location.reload();
+      const ok = await cancelAction(token).catch(() => false);
+      if (ok) window.location.reload();
+      else setNotice({ tone: "error", text: "L’annulation n’a pas fonctionné. Votre entrevue est toujours réservée ; réessayez dans un instant." });
     });
   }
 
@@ -77,16 +95,21 @@ export function Booker({ token, initial }: { token: string; initial: CandidatePa
     return (
       <section className="card confirmed" aria-live="polite">
         <p className="eyebrow">{initial.campaign.name}</p>
-        <h1>C’est réservé ✓</h1>
+        <h1>C’est réservé <span aria-hidden="true">✓</span></h1>
         <p className="big">{formatFull(booking.startsAt, tz, locale)}</p>
         {booking.invitationSent ? (
-          <p className="notice info">Invitation Teams envoyée à <strong>{initial.email}</strong> ✓</p>
+          <p className="notice info">Invitation Teams envoyée à <strong>{initial.email}</strong></p>
         ) : (
           <p className="notice info">
             Votre place est retenue. L’invitation Teams arrive à <strong>{initial.email}</strong> d’ici quelques instants.
           </p>
         )}
         <p className="muted">Durée : {initial.campaign.durationMinutes} minutes.</p>
+        {notice && (
+          <p className={`notice ${notice.tone}`} role="status">
+            {notice.text}
+          </p>
+        )}
         <button className="link" onClick={cancel} disabled={pending}>
           Annuler ou changer d’heure
         </button>
@@ -139,8 +162,8 @@ export function Booker({ token, initial }: { token: string; initial: CandidatePa
       </div>
 
       <div className="actions">
-        <button className="primary" disabled={!selected || pending} onClick={() => book(selected)}>
-          {pending ? "Réservation…" : selected ? `Réserver ${formatFull(selected, tz, locale)}` : "Choisissez une heure"}
+        <button className="primary" aria-busy={pending} disabled={!selected || pending} onClick={() => book(selected)}>
+          {pending ? "Réservation…" : selected ? `Réserver ${formatFullInline(selected, tz, locale)}` : "Choisissez une heure"}
         </button>
       </div>
     </section>
@@ -154,7 +177,10 @@ function TimeButton(props: {
   return (
     <button className={`time${selected ? " selected" : ""}`} aria-pressed={selected} onClick={() => onSelect(t.startsAt)}>
       <span>{withDay ? formatFull(t.startsAt, tz, locale) : formatTime(t.startsAt, tz, locale)}</span>
-      <span className="seats">{t.remaining === 1 ? "1 place" : `${t.remaining} places`}</span>
+      {/* The count is a snapshot from page load: only worth showing when it is low. */}
+      {t.remaining <= LOW_SEATS && (
+        <span className="seats">{t.remaining === 1 ? "Dernière place" : `Plus que ${t.remaining} places`}</span>
+      )}
     </button>
   );
 }

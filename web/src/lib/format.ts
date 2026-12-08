@@ -16,3 +16,11 @@ export function formatTime(iso: string, timeZone: string, locale = "fr-CA") {
 export function formatFull(iso: string, timeZone: string, locale = "fr-CA") {
   return `${formatDay(iso, timeZone, locale)} à ${formatTime(iso, timeZone, locale)}`;
 }
+
+/** Same as formatFull, for use inside a sentence ("Réserver lundi 14 décembre à 9 h 30"). */
+export function formatFullInline(iso: string, timeZone: string, locale = "fr-CA") {
+  const day = formatDay(iso, timeZone, locale);
+  // Non-breaking spaces inside the time, so "9 h 30" never wraps across two lines.
+  const time = formatTime(iso, timeZone, locale).replace(/\s/g, " ");
+  return `${day.charAt(0).toLocaleLowerCase(locale) + day.slice(1)} à ${time}`;
+}
