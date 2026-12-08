@@ -34,7 +34,8 @@ builder.Services.AddRateLimiter(o =>
         if (signer.TryRead(http.Request.RouteValues["token"] as string, out var link))
         {
             var rps = http.RequestServices.GetRequiredService<TenantCatalog>().Find(link.TenantId)?.RequestsPerSecond ?? 100;
-            return RateLimitPartition.GetTokenBucketLimiter($"tenant:{link.TenantId:N}", _ => new TokenBucketRateLimiterOptions
+            // The budget is part of the key: a changed RequestsPerSecond (or a catalog loaded late) gets a new limiter.
+            return RateLimitPartition.GetTokenBucketLimiter($"tenant:{link.TenantId:N}:{rps}", _ => new TokenBucketRateLimiterOptions
             {
                 TokenLimit = rps * 2,
                 TokensPerPeriod = rps,
@@ -61,8 +62,11 @@ if (app.Configuration.GetValue("Database:MigrateOnStartup", false))
     await db.Database.MigrateAsync();
     if (app.Configuration.GetValue("Demo:Enabled", false))
         await DevSeeder.SeedAsync(db, app.Configuration.GetValue("Demo:InterviewersPerTenant", 12));
-    await app.Services.GetRequiredService<TenantCatalog>().RefreshAsync();
 }
+
+// Load tenant budgets before taking traffic: otherwise the 9 a.m. burst can hit the 100 rps fallback.
+try { await app.Services.GetRequiredService<TenantCatalog>().RefreshAsync(); }
+catch (Exception ex) { app.Logger.LogWarning(ex, "Tenant catalog not loaded at startup; the background refresher will retry."); }
 
 app.UseExceptionHandler();
 app.UseRateLimiter();

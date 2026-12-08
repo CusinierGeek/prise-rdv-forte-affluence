@@ -32,7 +32,7 @@ public sealed class ServiceBusBus(ServiceBusClient client, IOptions<ServiceBusOp
         {
             using var batch = await _sender.CreateMessageBatchAsync(ct);
             while (queue.Count > 0 && batch.TryAddMessage(queue.Peek())) queue.Dequeue();
-            if (batch.Count == 0) throw new InvalidOperationException("Message trop volumineux pour Service Bus.");
+            if (batch.Count == 0) throw new InvalidOperationException("Message too large for Service Bus.");
             await _sender.SendMessagesAsync(batch, ct);
         }
     }
@@ -92,7 +92,7 @@ public sealed class ServiceBusConsumer(
         };
         processor.ProcessErrorAsync += args =>
         {
-            log.LogError(args.Exception, "Erreur Service Bus ({Source})", args.ErrorSource);
+            log.LogError(args.Exception, "Service Bus error ({Source})", args.ErrorSource);
             return Task.CompletedTask;
         };
 

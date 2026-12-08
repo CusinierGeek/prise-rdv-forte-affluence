@@ -80,7 +80,9 @@ public sealed class BookingService(
         if (claimed is null)
         {
             await tx.RollbackAsync(ct);
-            var exists = await db.Slots.AnyAsync(s => s.CampaignId == link.CampaignId && (firstAvailable || s.StartsAt == startsAt), ct);
+            // A time already past no longer exists for the candidate: NotFound, not "taken".
+            var exists = await db.Slots.AnyAsync(s => s.CampaignId == link.CampaignId && s.StartsAt > DateTimeOffset.UtcNow
+                && (firstAvailable || s.StartsAt == startsAt), ct);
             return exists
                 ? new(BookingOutcome.SlotTaken, null, await availability.AlternativesAsync(link.CampaignId, startsAt, 6, ct))
                 : new(BookingOutcome.NotFound, null, []);
@@ -128,6 +130,19 @@ public sealed class BookingService(
     public async Task<bool> CancelAsync(CandidateLink link, CancellationToken ct)
     {
         tenant.Set(link.TenantId);
+        // An Outlook conflict may move the booking to another slot between the read and the update: retry on fresh data.
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var outcome = await TryCancelAsync(link, ct);
+            if (outcome is not null) return outcome.Value;
+            db.ChangeTracker.Clear();
+        }
+        return false;
+    }
+
+    /// <returns>null when the booking moved to another slot meanwhile (the caller retries).</returns>
+    private async Task<bool?> TryCancelAsync(CandidateLink link, CancellationToken ct)
+    {
         var booking = await db.Bookings.AsNoTracking()
             .Where(b => b.CampaignId == link.CampaignId && b.CandidateId == link.CandidateId && b.Status == BookingStatus.Confirmed)
             .Select(b => new { b.Id, b.SlotId, b.Slot!.InterviewerId, b.Slot.Interviewer!.Mailbox, b.CalendarEventId })
@@ -135,11 +150,18 @@ public sealed class BookingService(
         if (booking is null) return false;
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        // Conditional transition: two simultaneous cancellations decrement the slot only once.
+        // Conditional transition: two simultaneous cancellations decrement the slot only once. Checking SlotId too
+        // means we decrement the slot the booking is actually on, and cancel at the interviewer who actually has it.
         var cancelled = await db.Bookings
-            .Where(b => b.Id == booking.Id && b.Status == BookingStatus.Confirmed)
+            .Where(b => b.Id == booking.Id && b.Status == BookingStatus.Confirmed && b.SlotId == booking.SlotId)
             .ExecuteUpdateAsync(u => u.SetProperty(b => b.Status, BookingStatus.Cancelled), ct);
-        if (cancelled == 0) return false;
+        if (cancelled == 0)
+        {
+            await tx.RollbackAsync(ct);
+            // Still confirmed: it was moved, retry. Otherwise someone else cancelled it first.
+            var stillConfirmed = await db.Bookings.AnyAsync(b => b.Id == booking.Id && b.Status == BookingStatus.Confirmed, ct);
+            return stillConfirmed ? null : false;
+        }
 
         await db.Slots.Where(s => s.Id == booking.SlotId && s.BookedCount > 0)
             .ExecuteUpdateAsync(u => u.SetProperty(s => s.BookedCount, s => s.BookedCount - 1), ct);

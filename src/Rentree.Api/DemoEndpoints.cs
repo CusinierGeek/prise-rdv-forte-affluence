@@ -67,7 +67,8 @@ public static class DemoEndpoints
             RentreeDb db, FakeGraphCalendar graph, GraphWebhookIngest ingest, CancellationToken ct) =>
         {
             var sub = await db.CalendarSubscriptions.Join(db.Interviewers.IgnoreQueryFilters(), s => s.InterviewerId, i => i.Id, (s, i) => new { s, i })
-                .Where(x => x.i.Mailbox == mailbox).Select(x => x.s).FirstOrDefaultAsync(ct);
+                .Join(db.Tenants, x => x.i.TenantId, t => t.Id, (x, t) => new { x.s, x.i, t })
+                .Where(x => x.i.Mailbox == mailbox && x.t.Slug == tenant).Select(x => x.s).FirstOrDefaultAsync(ct);
             if (sub is null || !graph.DeleteFromOutlook(mailbox, eventId)) return Results.NotFound();
             await ingest.IngestAsync([new GraphNotification(sub.Id, sub.ClientState, "deleted", $"Users/{mailbox}/Events/{eventId}", new GraphResourceData(eventId))], ct);
             return Results.NoContent();
@@ -93,7 +94,7 @@ public static class DemoEndpoints
                     t.Slug,
                     slots = await slots.CountAsync(ct),
                     slotsFull = await slots.CountAsync(s => s.BookedCount >= s.Capacity, ct),
-                    slotsBlocked = await slots.CountAsync(s => s.Status == SlotStatus.Blocked, ct),
+                    slotsBlocked = await slots.CountAsync(s => s.Status != SlotStatus.Open, ct),
                     confirmed = await bookings.CountAsync(b => b.Status == BookingStatus.Confirmed, ct),
                     needsReschedule = await bookings.CountAsync(b => b.Status == BookingStatus.NeedsReschedule, ct),
                     calendarSynced = await bookings.CountAsync(b => b.Status == BookingStatus.Confirmed && b.CalendarSync == CalendarSyncStatus.Synced, ct),

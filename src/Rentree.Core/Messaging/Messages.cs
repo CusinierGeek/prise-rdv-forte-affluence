@@ -45,7 +45,7 @@ public static class Outbox
     };
 
     public static T Read<T>(Envelope e) => JsonSerializer.Deserialize<T>(e.Payload, Json)
-        ?? throw new InvalidOperationException($"Charge utile invalide pour {e.Type}.");
+        ?? throw new InvalidOperationException($"Invalid payload for {e.Type}.");
 }
 
 /// <summary>The external service asks us to wait (e.g. HTTP 429 from Microsoft Graph with Retry-After).</summary>

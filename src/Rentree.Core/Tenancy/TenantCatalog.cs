@@ -13,14 +13,26 @@ namespace Rentree.Core.Tenancy;
 /// </summary>
 public sealed class TenantCatalog(IServiceScopeFactory scopes)
 {
+    /// <summary>A miss reloads the catalog at most this often: links of a deleted tenant must not hammer the database.</summary>
+    private static readonly TimeSpan MissRefreshInterval = TimeSpan.FromSeconds(10);
+
     private volatile FrozenDictionary<Guid, Tenant> _byId = FrozenDictionary<Guid, Tenant>.Empty;
+    private readonly SemaphoreSlim _missGate = new(1, 1);
+    private long _lastRefreshMs = long.MinValue / 2;
 
     public Tenant? Find(Guid id) => _byId.GetValueOrDefault(id);
 
     public async Task<Tenant?> GetAsync(Guid id, CancellationToken ct = default)
     {
         if (_byId.TryGetValue(id, out var t)) return t;
-        await RefreshAsync(ct);
+        if (!RefreshDue()) return null;
+        // One refresh at a time: concurrent misses wait for it instead of each reloading the table.
+        await _missGate.WaitAsync(ct);
+        try
+        {
+            if (!_byId.ContainsKey(id) && RefreshDue()) await RefreshAsync(ct);
+        }
+        finally { _missGate.Release(); }
         return Find(id);
     }
 
@@ -30,7 +42,11 @@ public sealed class TenantCatalog(IServiceScopeFactory scopes)
         var db = scope.ServiceProvider.GetRequiredService<RentreeDb>();
         var all = await db.Tenants.AsNoTracking().ToListAsync(ct);
         _byId = all.ToFrozenDictionary(t => t.Id);
+        Interlocked.Exchange(ref _lastRefreshMs, Environment.TickCount64);
     }
+
+    private bool RefreshDue() =>
+        Environment.TickCount64 - Interlocked.Read(ref _lastRefreshMs) >= MissRefreshInterval.TotalMilliseconds;
 }
 
 public sealed class TenantCatalogRefresher(TenantCatalog catalog) : BackgroundService

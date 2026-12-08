@@ -152,7 +152,7 @@ public sealed class TestApp : IAsyncDisposable
             }
             if (retry.Count > 0) await Task.Delay(100);
         }
-        throw new TimeoutException("L'outbox ne s'est pas vidée.");
+        throw new TimeoutException("The outbox did not drain.");
     }
 
     public ValueTask DisposeAsync() => Services.DisposeAsync();

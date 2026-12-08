@@ -35,8 +35,10 @@ public sealed class AvailabilitySync(
         if (owned is not null)
         {
             // The interviewer deleted the interview in Outlook: Exchange already sent the cancellation to the candidate.
-            // It has the last word: the slot is blocked and the booking is resolved per the tenant's policy.
+            // It has the last word: the slot is withdrawn and the booking is resolved per the tenant's policy.
             if (ev is null) await InterviewRemovedFromOutlookAsync(iv, owned, ct);
+            // The interviewer moved the interview in Outlook: Exchange already sent the update to the candidate.
+            else await InterviewMovedInOutlookAsync(iv, owned, ev, ct);
             return;
         }
         if (ev is not null && CalendarConventions.IsOwn(ev)) return; // echo of our own creation
@@ -132,8 +134,46 @@ public sealed class AvailabilitySync(
         var slot = await db.Slots.AsNoTracking().FirstAsync(s => s.Id == booking.SlotId, ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         // Do not offer the slot again: the interviewer just said they will not be there.
-        await db.Slots.Where(s => s.Id == slot.Id).ExecuteUpdateAsync(u => u.SetProperty(s => s.Status, SlotStatus.Blocked), ct);
+        // Withdrawn, not Blocked: no Outlook meeting backs this, and reconciliation reopens Blocked slots without one.
+        await db.Slots.Where(s => s.Id == slot.Id).ExecuteUpdateAsync(u => u.SetProperty(s => s.Status, SlotStatus.Withdrawn), ct);
         await ResolveAsync(iv, slot, booking, cancelOutlookEvent: false, ct); // already cancelled by Exchange
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        await availability.InvalidateAsync(slot.CampaignId, ct);
+    }
+
+    /// <summary>
+    /// The interviewer dragged one of our interviews to another time in Outlook. If they have a free slot of this
+    /// campaign at exactly the new time, the booking follows the interview there. Otherwise the new time cannot be
+    /// represented: the interview no longer holds at the booked time, so it is handled like a removal, except that
+    /// the moved event still exists and must be cancelled (the candidate must not keep two different times).
+    /// </summary>
+    private async Task InterviewMovedInOutlookAsync(Interviewer iv, Booking booking, CalendarEvent ev, CancellationToken ct)
+    {
+        var slot = await db.Slots.AsNoTracking().FirstAsync(s => s.Id == booking.SlotId, ct);
+        if (ev.Start == slot.StartsAt && ev.End == slot.EndsAt) return; // not moved (echo, title or body change)
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var targetId = await db.Slots.AsNoTracking()
+            .Where(s => s.InterviewerId == iv.Id && s.CampaignId == booking.CampaignId && s.StartsAt == ev.Start && s.EndsAt == ev.End)
+            .Select(s => (Guid?)s.Id).FirstOrDefaultAsync(ct);
+        // Conditional claim: candidates may be booking the same slot right now.
+        var claimed = targetId is not null && await db.Slots
+            .Where(s => s.Id == targetId && s.Status == SlotStatus.Open && s.BookedCount < s.Capacity)
+            .ExecuteUpdateAsync(u => u.SetProperty(s => s.BookedCount, s => s.BookedCount + 1), ct) == 1;
+
+        if (claimed)
+        {
+            // Same Outlook event, same interviewer: only the slot changes. A concurrent cancel wins cleanly.
+            var moved = await db.Bookings.Where(b => b.Id == booking.Id && b.Status == BookingStatus.Confirmed && b.SlotId == slot.Id)
+                .ExecuteUpdateAsync(u => u.SetProperty(b => b.SlotId, targetId!.Value), ct);
+            await Release(moved == 1 ? slot.Id : targetId!.Value, ct);
+        }
+        else
+        {
+            await db.Slots.Where(s => s.Id == slot.Id).ExecuteUpdateAsync(u => u.SetProperty(s => s.Status, SlotStatus.Withdrawn), ct);
+            await ResolveAsync(iv, slot, booking, cancelOutlookEvent: true, ct);
+        }
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         await availability.InvalidateAsync(slot.CampaignId, ct);

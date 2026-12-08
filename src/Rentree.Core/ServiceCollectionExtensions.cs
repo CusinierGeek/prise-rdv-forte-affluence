@@ -83,7 +83,7 @@ public static class ServiceCollectionExtensions
                 s.AddHostedService<ServiceBusConsumer>();
                 break;
             default:
-                throw new NotSupportedException($"Transport inconnu : {transport}");
+                throw new NotSupportedException($"Unknown transport: {transport}");
         }
 
         s.AddSingleton<OutboxDispatcher>();

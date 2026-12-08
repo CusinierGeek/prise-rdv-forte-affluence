@@ -78,6 +78,15 @@ public sealed class FakeGraphCalendar(FakeGraphOptions? options = null) : ICalen
         return e;
     }
 
+    /// <summary>Drag an event to another time in Outlook (a personal meeting, or the interview itself).</summary>
+    public bool MoveInOutlook(string mailbox, string eventId, DateTimeOffset start, DateTimeOffset end)
+    {
+        var events = Mailbox(mailbox);
+        if (!events.TryGetValue(eventId, out var e)) return false;
+        events[eventId] = e with { Start = start, End = end };
+        return true;
+    }
+
     /// <summary>Delete an event from Outlook (a personal meeting, or the interview itself).</summary>
     public bool DeleteFromOutlook(string mailbox, string eventId) => Mailbox(mailbox).TryRemove(eventId, out _);
 
@@ -98,7 +107,7 @@ public sealed class FakeGraphCalendar(FakeGraphOptions? options = null) : ICalen
             if (window.Count >= _o.MaxWritesPerMailboxPerWindow)
             {
                 Interlocked.Increment(ref _throttled);
-                throw new RetryLaterException(_o.RetryAfter, $"Graph 429 (ApplicationThrottled) pour {mailbox}");
+                throw new RetryLaterException(_o.RetryAfter, $"Graph 429 (ApplicationThrottled) for {mailbox}");
             }
             window.Enqueue(now);
         }
