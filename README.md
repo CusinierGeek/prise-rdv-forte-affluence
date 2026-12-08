@@ -9,7 +9,7 @@
 | **Back-end** | .NET 10 (LTS), API minimale ASP.NET Core, EF Core 10, PostgreSQL 17 |
 | **Intégrations** | Azure Service Bus (sessions, doublons, lettres mortes) ; Microsoft Graph (Exchange, Teams) et courriels **simulés**, avec pannes réalistes |
 | **Front-end** | Next.js 16 (App Router, Server Components, Server Actions), React 19, TypeScript |
-| **Preuves** | 21 tests d'intégration sur un vrai PostgreSQL (Testcontainers) ; tests de charge de 1 000 et **10 000** candidats, avec pannes Graph et rencontres Outlook en pleine rafale |
+| **Preuves** | 26 tests d'intégration sur un vrai PostgreSQL (Testcontainers) ; tests de charge de 1 000 et **10 000** candidats, avec pannes Graph et rencontres Outlook en pleine rafale |
 
 ---
 
@@ -185,7 +185,7 @@ cd web && cp .env.example .env.local && npm install && npm run dev   # http://lo
 Sur <http://localhost:3000> : cliquez sur « Ouvrir comme nouveau candidat » et réservez. Ajoutez ensuite, avec « Ajouter dans Outlook », une rencontre à la même heure pour voir Exchange avoir le dernier mot. Les deux organisations de démo ont des politiques de résolution différentes. `GET /dev/outlook/{boîte}` montre l'agenda simulé, et `GET /dev/stats` les invariants et les compteurs.
 
 ```bash
-dotnet test                                                                                   # 21 tests (Testcontainers)
+dotnet test                                                                                   # 26 tests (Testcontainers)
 dotnet run -c Release --project tools/Rentree.LoadTest -- http://localhost:5080 college-horizon 1000 0      # rafale
 dotnet run -c Release --project tools/Rentree.LoadTest -- http://localhost:5080 college-horizon 1000 0 100  # + 100 rencontres Outlook
 Calendar__Fake__AmbiguousFailureRate=0.05 dotnet run -c Release --project src/Rentree.Api                   # chaos : réponses Graph perdues
