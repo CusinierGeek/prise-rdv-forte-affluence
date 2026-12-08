@@ -1,15 +1,21 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import type { BookingView, CandidatePage, TimeOption } from "@/lib/api";
 import { dayKey, formatDay, formatFull, formatFullInline, formatTime } from "@/lib/format";
 import { bookAction, cancelAction } from "./actions";
+import { ALREADY_CHANGED } from "./params";
 
 const LOW_SEATS = 3;
 
+/** Reload with fresh server data, dropping any query parameter unless one is given. */
+function reloadPage(query = "") {
+  window.location.replace(window.location.pathname + query);
+}
+
 type Notice = { tone: "info" | "warn" | "error"; text: string } | null;
 
-export function Booker({ token, initial }: { token: string; initial: CandidatePage }) {
+export function Booker({ token, initial, alreadyChanged = false }: { token: string; initial: CandidatePage; alreadyChanged?: boolean }) {
   const tz = initial.campaign.timeZone;
   const locale = initial.organization.locale;
   const [booking, setBooking] = useState<BookingView | null>(initial.booking);
@@ -18,10 +24,17 @@ export function Booker({ token, initial }: { token: string; initial: CandidatePa
   const [alternatives, setAlternatives] = useState<TimeOption[] | null>(null);
   const [notice, setNotice] = useState<Notice>(
     initial.booking?.status === "NeedsReschedule"
-      ? { tone: "warn", text: `Votre entrevue du ${formatFull(initial.booking.startsAt, tz, locale)} a dû être déplacée. Choisissez une nouvelle heure.` }
-      : null,
+      ? { tone: "warn", text: `Votre entrevue du ${formatFullInline(initial.booking.startsAt, tz, locale)} a dû être déplacée. Choisissez une nouvelle heure.` }
+      : alreadyChanged
+        ? { tone: "info", text: "Cette réservation avait déjà été annulée ou déplacée. Voici où elle en est." }
+        : null,
   );
   const [pending, startTransition] = useTransition();
+
+  // The notice is shown once: drop the parameter so a later manual reload does not repeat it.
+  useEffect(() => {
+    if (alreadyChanged) window.history.replaceState(null, "", window.location.pathname);
+  }, [alreadyChanged]);
 
   const days = useMemo(() => {
     const map = new Map<string, TimeOption[]>();
@@ -62,15 +75,28 @@ export function Booker({ token, initial }: { token: string; initial: CandidatePa
           case "full":
             setTimes([]);
             setAlternatives(null);
+            setSelected(null);
             setNotice({ tone: "error", text: "Toutes les entrevues sont réservées. Communiquez avec l’équipe de recrutement pour trouver une autre solution." });
             return;
-          case "gone":
-            setTimes((prev) => prev.filter((t) => t.startsAt !== startsAt));
+          case "gone": {
+            const leftTimes = times.filter((t) => t.startsAt !== startsAt);
+            const leftAlternatives = alternatives?.filter((t) => t.startsAt !== startsAt) ?? [];
+            setTimes(leftTimes);
+            setAlternatives(leftAlternatives.length > 0 ? leftAlternatives : null);
             setSelected(null);
-            setNotice({ tone: "warn", text: "Cette heure n’est plus offerte. Choisissez-en une autre ci-dessous." });
+            setNotice(
+              leftTimes.length + leftAlternatives.length > 0
+                ? { tone: "warn", text: "Cette heure n’est plus offerte. Choisissez-en une autre ci-dessous." }
+                : { tone: "error", text: "Toutes les entrevues sont réservées. Communiquez avec l’équipe de recrutement pour trouver une autre solution." },
+            );
             return;
+          }
           case "invalid":
             setNotice({ tone: "error", text: "Ce lien n’est plus valide." });
+            return;
+          case "stale":
+            // Our view no longer matches the server (a cancel is racing this booking): start from fresh data.
+            reloadPage();
             return;
           case "busy":
             setNotice({ tone: "info", text: "Forte affluence, nouvel essai…" });
@@ -85,8 +111,12 @@ export function Booker({ token, initial }: { token: string; initial: CandidatePa
     startTransition(async () => {
       setNotice(null);
       // Reload: the list of times must reflect the spot that was just freed.
-      const ok = await cancelAction(token).catch(() => false);
-      if (ok) window.location.reload();
+      // "gone": nothing left to cancel (done in another tab, or moved by Outlook): reloading shows the real state.
+      const outcome = await cancelAction(token).catch(() => "error" as const);
+      if (outcome === "cancelled") reloadPage();
+      // Say why the page changed, or the click would look like it did nothing.
+      else if (outcome === "gone") reloadPage(`?${ALREADY_CHANGED}=1`);
+      else if (outcome === "invalid") setNotice({ tone: "error", text: "Ce lien n’est plus valide." });
       else setNotice({ tone: "error", text: "L’annulation n’a pas fonctionné. Votre entrevue est toujours réservée ; réessayez dans un instant." });
     });
   }

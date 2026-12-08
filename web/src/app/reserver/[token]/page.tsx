@@ -2,23 +2,28 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getCandidatePage } from "@/lib/api";
 import { Booker } from "./booker";
+import { ALREADY_CHANGED } from "./params";
 
 export const metadata: Metadata = { title: "Réserver mon entrevue" };
 
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
 // The page does not await params itself: the shell is served immediately,
 // the candidate's data streams in (Next.js 16 Cache Components).
-export default function Page({ params }: { params: Promise<{ token: string }> }) {
+export default function Page({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: SearchParams }) {
   return (
     <main className="shell">
       <Suspense fallback={<Skeleton />}>
-        <CandidateBooking params={params} />
+        <CandidateBooking params={params} searchParams={searchParams} />
       </Suspense>
     </main>
   );
 }
 
-async function CandidateBooking({ params }: { params: Promise<{ token: string }> }) {
+async function CandidateBooking({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: SearchParams }) {
   const { token } = await params;
+  // Set by the Booker when a cancel found nothing left to cancel, so the reloaded page can say why it changed.
+  const alreadyChanged = (await searchParams)[ALREADY_CHANGED] === "1";
   const page = await getCandidatePage(token);
 
   if (page === "invalid" || page === "notfound") {
@@ -36,7 +41,7 @@ async function CandidateBooking({ params }: { params: Promise<{ token: string }>
         <span className="dot" aria-hidden />
         <span>{page.organization.name}</span>
       </header>
-      <Booker token={token} initial={page} />
+      <Booker token={token} initial={page} alreadyChanged={alreadyChanged} />
     </div>
   );
 }
