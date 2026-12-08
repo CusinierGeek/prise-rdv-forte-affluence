@@ -1,0 +1,13 @@
+bin/
+obj/
+*.user
+.vs/
+.idea/
+TestResults/
+node_modules/
+web/.next/
+web/out/
+web/next-env.d.ts
+*.log
+.env*
+!.env.example
