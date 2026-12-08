@@ -2,8 +2,8 @@
 
 import { postBooking, postCancel, type BookingView, type TimeOption } from "@/lib/api";
 
-// Les Server Actions sont des points d'entrée POST publics : elles ne font que relayer le jeton,
-// que l'API valide (signature HMAC, expiration, locataire). Aucune décision d'autorisation ici.
+// Server Actions are public POST endpoints: they only relay the token,
+// which the API validates (HMAC signature, expiry, tenant). No authorization decision here.
 
 export type BookResult =
   | { kind: "booked"; booking: BookingView }

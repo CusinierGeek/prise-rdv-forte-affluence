@@ -15,12 +15,12 @@ namespace Rentree.Core;
 
 public static class ServiceCollectionExtensions
 {
-    /// <summary>Ce dont l'API et le worker ont besoin : données, domaine, intégrations.</summary>
+    /// <summary>What the API and the worker need: data, domain, integrations.</summary>
     public static IServiceCollection AddRentreeCore(this IServiceCollection s, IConfiguration config)
     {
         var cs = config.GetConnectionString("Rentree") ?? throw new InvalidOperationException("ConnectionStrings:Rentree est requis.");
-        // Pas d'EnableRetryOnFailure : rejouer une transaction de réservation à l'aveugle pourrait doubler un effet.
-        // Une erreur transitoire remonte au client, qui réessaie ; la réservation est idempotente.
+        // No EnableRetryOnFailure: blindly replaying a booking transaction could double a side effect.
+        // A transient error surfaces to the client, which retries; booking is idempotent.
         s.AddDbContext<RentreeDb>(o => o.UseNpgsql(cs));
 
         s.AddScoped<ITenantContext, TenantContext>();
@@ -36,11 +36,11 @@ public static class ServiceCollectionExtensions
         s.AddScoped<GraphWebhookIngest>();
         s.AddSingleton<OutboxSignal>();
 
-        // Intégrations externes : simulées ici (adaptateurs réels à brancher derrière les mêmes interfaces).
+        // External integrations: simulated here (real adapters plug in behind the same interfaces).
         var provider = config["Calendar:Provider"] ?? "Fake";
         if (provider != "Fake")
             throw new NotSupportedException("Seul le fournisseur « Fake » est inclus. Voir docs/architecture.md pour l'adaptateur Microsoft Graph.");
-        // Le simulateur se règle par configuration (Calendar:Fake:AmbiguousFailureRate, etc.) pour les essais de chaos.
+        // The simulator is tuned through configuration (Calendar:Fake:AmbiguousFailureRate, etc.) for chaos runs.
         s.AddSingleton(config.GetSection("Calendar:Fake").Get<FakeGraphOptions>() ?? new FakeGraphOptions());
         s.AddSingleton<FakeGraphCalendar>();
         s.AddSingleton<ICalendarGateway>(sp => sp.GetRequiredService<FakeGraphCalendar>());
@@ -57,8 +57,8 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Traitement asynchrone : répartiteur d'outbox, consommateur du bus, réconciliation.
-    /// Messaging:Transport = InMemory (local, un seul processus) ou ServiceBus (Azure, API et worker séparés).
+    /// Background processing: outbox dispatcher, bus consumer, reconciliation.
+    /// Messaging:Transport = InMemory (local, single process) or ServiceBus (Azure, separate API and worker).
     /// </summary>
     public static IServiceCollection AddRentreeWorkers(this IServiceCollection s, IConfiguration config)
     {

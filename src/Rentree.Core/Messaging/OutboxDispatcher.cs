@@ -7,7 +7,7 @@ using Rentree.Core.Domain;
 
 namespace Rentree.Core.Messaging;
 
-/// <summary>Permet à l'API de réveiller le répartiteur dès qu'une transaction a écrit dans l'outbox.</summary>
+/// <summary>Lets the API wake the dispatcher as soon as a transaction has written to the outbox.</summary>
 public sealed class OutboxSignal
 {
     private readonly SemaphoreSlim _signal = new(0, 1);
@@ -24,8 +24,8 @@ public sealed class OutboxSignal
 }
 
 /// <summary>
-/// Lit l'outbox par lots avec FOR UPDATE SKIP LOCKED : plusieurs instances peuvent tourner en parallèle
-/// sans se marcher dessus. Livraison « au moins une fois » : les gestionnaires sont idempotents.
+/// Reads the outbox in batches with FOR UPDATE SKIP LOCKED: several instances can run in parallel
+/// without stepping on each other. At-least-once delivery: handlers are idempotent.
 /// </summary>
 public sealed class OutboxDispatcher(IServiceScopeFactory scopes, IMessageBus bus, OutboxSignal signal, ILogger<OutboxDispatcher> log)
     : BackgroundService

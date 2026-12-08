@@ -4,7 +4,7 @@ using Rentree.Core.Bookings;
 
 namespace Rentree.Tests;
 
-/// <summary>Les données de test ont 2 intervieweurs par organisation : 2 places à chaque heure.</summary>
+/// <summary>Test data has 2 interviewers per organization: 2 spots at each time.</summary>
 [Collection("pg")]
 public sealed class BookingConcurrencyTests(PostgresFixture pg)
 {
@@ -20,7 +20,7 @@ public sealed class BookingConcurrencyTests(PostgresFixture pg)
 
         var winners = results.Where(r => r.Outcome == BookingOutcome.Booked).ToList();
         Assert.Equal(2, winners.Count);
-        Assert.Equal(2, winners.Select(w => w.Booking!.SlotId).Distinct().Count()); // deux intervieweurs différents
+        Assert.Equal(2, winners.Select(w => w.Booking!.SlotId).Distinct().Count()); // two different interviewers
         Assert.Equal(198, results.Count(r => r.Outcome == BookingOutcome.SlotTaken));
         Assert.All(results.Where(r => r.Outcome == BookingOutcome.SlotTaken), r =>
         {
@@ -62,7 +62,7 @@ public sealed class BookingConcurrencyTests(PostgresFixture pg)
         Assert.All(results, r => Assert.Contains(r.Outcome, new[] { BookingOutcome.Booked, BookingOutcome.AlreadyBooked }));
         var bookingId = results.Single(r => r.Outcome == BookingOutcome.Booked).Booking!.Id;
         Assert.All(results.Where(r => r.Outcome == BookingOutcome.AlreadyBooked), r => Assert.Equal(bookingId, r.Booking!.Id));
-        // Les incréments des requêtes perdantes ont été annulés par le rollback.
+        // The losing requests' increments were undone by the rollback.
         Assert.Equal(1, await app.Db(db => db.Slots.IgnoreQueryFilters().Where(s => s.TenantId == tenant.Id).SumAsync(s => s.BookedCount)));
     }
 
@@ -94,7 +94,7 @@ public sealed class FirstAvailableTests(PostgresFixture pg)
     {
         await using var app = await TestApp.StartAsync(pg);
         var (tenant, _) = await app.TenantAsync("college-horizon");
-        var capacity = (await app.SlotsAsync(tenant.Id)).Count; // 120 places
+        var capacity = (await app.SlotsAsync(tenant.Id)).Count; // 120 spots
         var candidates = await Task.WhenAll(Enumerable.Range(0, capacity + 30).Select(_ => app.CandidateAsync("college-horizon")));
 
         var results = await Task.WhenAll(candidates.Select(c => Task.Run(async () =>

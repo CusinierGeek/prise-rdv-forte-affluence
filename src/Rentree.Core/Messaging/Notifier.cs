@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Rentree.Core.Messaging;
 
-/// <summary>Courriels et SMS. En production : Azure Communication Services (gabarits par locataire et par langue).</summary>
+/// <summary>Emails and SMS. In production: Azure Communication Services (templates per tenant and language).</summary>
 public interface INotifier
 {
     Task SendAsync(Guid tenantId, Notify notification, CancellationToken ct);

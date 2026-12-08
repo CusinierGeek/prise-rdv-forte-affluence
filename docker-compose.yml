@@ -1,4 +1,4 @@
-# Dépendances locales. L'API et le front tournent avec `dotnet run` et `npm run dev` (voir README).
+# Local dependencies. The API and the front end run with `dotnet run` and `npm run dev` (see README).
 services:
   postgres:
     image: postgres:17-alpine

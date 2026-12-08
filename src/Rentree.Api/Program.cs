@@ -10,8 +10,8 @@ using Rentree.Core.Tenancy;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRentreeCore(builder.Configuration);
-// Local : l'API héberge aussi le traitement asynchrone (un seul processus).
-// Azure : l'API et le worker sont deux Container Apps qui montent en charge séparément.
+// Local: the API also hosts background processing (single process).
+// Azure: the API and the worker are two Container Apps that scale independently.
 if (builder.Configuration.GetValue("Hosting:RunWorkers", true))
     builder.Services.AddRentreeWorkers(builder.Configuration);
 
@@ -26,8 +26,8 @@ builder.Services.AddRateLimiter(o =>
         ctx.HttpContext.Response.Headers.RetryAfter = "1";
         return ValueTask.CompletedTask;
     };
-    // Un budget par locataire : une organisation qui envoie 5 000 liens à 9 h ne ralentit pas les 999 autres.
-    // Les rafales sont mises en file (QueueLimit) plutôt que rejetées.
+    // One budget per tenant: an organization sending 5,000 links at 9 a.m. does not slow down the other 999.
+    // Bursts are queued (QueueLimit) rather than rejected.
     o.AddPolicy("candidate", http =>
     {
         var signer = http.RequestServices.GetRequiredService<LinkSigner>();
@@ -43,7 +43,7 @@ builder.Services.AddRateLimiter(o =>
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
             });
         }
-        // Jeton invalide : budget minuscule par adresse IP (énumération, robots).
+        // Invalid token: tiny per-IP budget (enumeration, bots).
         return RateLimitPartition.GetFixedWindowLimiter($"ip:{http.Connection.RemoteIpAddress}", _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = 20,

@@ -6,9 +6,9 @@ using Microsoft.Extensions.Logging;
 namespace Rentree.Core.Messaging;
 
 /// <summary>
-/// Transport local, sans dépendance : N partitions traitées chacune en série.
-/// Une même SessionKey tombe toujours dans la même partition, ce qui reproduit la garantie
-/// des sessions Azure Service Bus (un seul message à la fois par intervieweur).
+/// Local, dependency-free transport: N partitions, each processed sequentially.
+/// A given SessionKey always lands in the same partition, which reproduces the guarantee
+/// of Azure Service Bus sessions (one message at a time per interviewer).
 /// </summary>
 public sealed class InMemoryBus : BackgroundService, IMessageBus
 {

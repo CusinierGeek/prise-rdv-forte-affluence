@@ -5,17 +5,17 @@ using Microsoft.Extensions.Options;
 
 namespace Rentree.Core.Security;
 
-/// <summary>Ce que contient le lien envoyé au candidat : aucun compte, aucune session, aucun aller-retour en base pour le valider.</summary>
+/// <summary>What the link sent to the candidate contains: no account, no session, no database round trip to validate it.</summary>
 public sealed record CandidateLink(Guid TenantId, Guid CampaignId, string CandidateId, string Email, DateTimeOffset ExpiresAt);
 
 public sealed class LinkOptions
 {
-    /// <summary>Clé HMAC en base64 (Azure Key Vault en production). Le préfixe de version permet la rotation.</summary>
+    /// <summary>Base64 HMAC key (Azure Key Vault in production). The version prefix enables rotation.</summary>
     public string SigningKey { get; set; } = "";
     public string KeyVersion { get; set; } = "v1";
 }
 
-/// <summary>Jeton compact « version.charge.signature », signé HMAC-SHA256.</summary>
+/// <summary>Compact "version.payload.signature" token, signed with HMAC-SHA256.</summary>
 public sealed class LinkSigner
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

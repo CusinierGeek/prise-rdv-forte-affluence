@@ -33,7 +33,7 @@ export function Booker({ token, initial }: { token: string; initial: CandidatePa
   function book(startsAt: string | null, firstAvailable = false) {
     startTransition(async () => {
       setNotice(null);
-      // À 9 h, la limite de débit de l'organisation peut répondre 429 : on réessaie discrètement.
+      // At 9 a.m. the organization's rate limit may answer 429: retry quietly.
       for (let attempt = 0; attempt < 4; attempt++) {
         const r = await bookAction(token, startsAt, firstAvailable);
         switch (r.kind) {
@@ -43,7 +43,7 @@ export function Booker({ token, initial }: { token: string; initial: CandidatePa
             setSelected(null);
             return;
           case "taken":
-            // Retirer l'heure prise de la liste locale et proposer les plus proches, fraîches de la base.
+            // Remove the taken time from the local list and offer the closest ones, fresh from the database.
             setTimes((prev) => prev.filter((t) => t.startsAt !== startsAt));
             setAlternatives(r.alternatives);
             setSelected(null);
@@ -68,7 +68,7 @@ export function Booker({ token, initial }: { token: string; initial: CandidatePa
 
   function cancel() {
     startTransition(async () => {
-      // Recharger : la liste des heures doit refléter la place qui vient d'être libérée.
+      // Reload: the list of times must reflect the spot that was just freed.
       if (await cancelAction(token)) window.location.reload();
     });
   }

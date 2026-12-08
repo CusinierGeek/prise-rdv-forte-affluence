@@ -6,7 +6,7 @@ namespace Rentree.Core.Data;
 
 public sealed class RentreeDb(DbContextOptions<RentreeDb> options, ITenantContext tenant) : DbContext(options)
 {
-    // Propriété du contexte : EF Core la paramètre à chaque requête (le modèle mis en cache reste valide).
+    // Context property: EF Core parameterizes it on every query (the cached model stays valid).
     private Guid? CurrentTenantId => tenant.TenantId;
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
@@ -41,11 +41,11 @@ public sealed class RentreeDb(DbContextOptions<RentreeDb> options, ITenantContex
         b.Entity<Slot>(e =>
         {
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId);
-            // Liste des plages disponibles d'une campagne, triées par heure.
+            // A campaign's available slots, ordered by time.
             e.HasIndex(x => new { x.TenantId, x.CampaignId, x.Status, x.StartsAt });
-            // Recherche des plages d'un intervieweur qui chevauchent une rencontre Outlook.
+            // Finds an interviewer's slots that overlap an Outlook meeting.
             e.HasIndex(x => new { x.TenantId, x.InterviewerId, x.StartsAt });
-            // Dernière ligne de défense : même un bogue applicatif ne peut pas surréserver.
+            // Last line of defense: even an application bug cannot overbook.
             e.ToTable(t => t.HasCheckConstraint("CK_Slot_Capacity",
                 "\"BookedCount\" >= 0 AND \"BookedCount\" <= \"Capacity\""));
         });
@@ -55,7 +55,7 @@ public sealed class RentreeDb(DbContextOptions<RentreeDb> options, ITenantContex
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId);
             e.Property(x => x.CandidateId).HasMaxLength(100);
             e.Property(x => x.CandidateEmail).HasMaxLength(320);
-            // Un candidat = une seule réservation confirmée par campagne. Rend le double-clic inoffensif.
+            // One candidate = one confirmed booking per campaign. Makes double clicks harmless.
             e.HasIndex(x => new { x.TenantId, x.CampaignId, x.CandidateId })
                 .IsUnique()
                 .HasFilter("\"Status\" = 0")
@@ -69,10 +69,10 @@ public sealed class RentreeDb(DbContextOptions<RentreeDb> options, ITenantContex
             e.HasIndex(x => new { x.TenantId, x.InterviewerId, x.ExternalEventId }).IsUnique();
         });
 
-        // Pas de filtre : la résolution se fait avant de connaître le locataire (webhook entrant).
+        // No filter: resolution happens before the tenant is known (incoming webhook).
         b.Entity<CalendarSubscription>(e => e.Property(x => x.ClientState).HasMaxLength(128));
 
-        // Pas de filtre : le répartiteur d'outbox traite tous les locataires.
+        // No filter: the outbox dispatcher processes all tenants.
         b.Entity<OutboxMessage>(e =>
         {
             e.Property(x => x.Type).HasMaxLength(100);

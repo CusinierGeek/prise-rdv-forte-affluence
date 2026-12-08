@@ -17,7 +17,7 @@ public sealed class TenancyAndSecurityTests(PostgresFixture pg)
         var (mine, _) = await app.TenantAsync("college-horizon");
         var (other, otherCampaign) = await app.TenantAsync("sante-boreal");
         var foreignTime = (await app.SlotsAsync(other.Id))[0].StartsAt;
-        // Lien valide de l'organisation A qui pointe vers la campagne de B.
+        // Valid link from organization A pointing to B's campaign.
         var candidate = (await app.CandidateAsync("college-horizon")) with { CampaignId = otherCampaign.Id };
 
         var result = await app.BookAsync(candidate, foreignTime);

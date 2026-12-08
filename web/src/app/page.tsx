@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { getDemoTenants } from "@/lib/api";
 import { blockInOutlook, openAsNewCandidate } from "./demo-actions";
 
-// Page de démonstration : jouer le candidat qui reçoit son lien, ou l'intervieweur qui ajoute une rencontre dans Outlook.
+// Demo page: play the candidate who receives their link, or the interviewer who adds a meeting in Outlook.
 export default function Home() {
   return (
     <main className="shell">

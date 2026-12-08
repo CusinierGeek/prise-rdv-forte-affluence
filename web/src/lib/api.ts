@@ -1,5 +1,5 @@
-// Accès à l'API .NET, uniquement côté serveur (Server Components et Server Actions).
-// Le navigateur ne parle jamais directement à l'API : pas de CORS, pas d'URL interne exposée.
+// Access to the .NET API, server side only (Server Components and Server Actions).
+// The browser never talks to the API directly: no CORS, no internal URL exposed.
 
 const API_URL = process.env.API_URL ?? "http://localhost:5080";
 
@@ -7,7 +7,7 @@ export type TimeOption = { startsAt: string; endsAt: string; remaining: number }
 export type BookingStatus = "Confirmed" | "NeedsReschedule" | "Cancelled";
 export type BookingView = {
   id: string; slotId: string; startsAt: string; endsAt: string; status: BookingStatus;
-  /** L'entrevue existe dans l'agenda Exchange de l'intervieweur : l'invitation Teams est partie. */
+  /** The interview exists in the interviewer's Exchange calendar: the Teams invitation has been sent. */
   invitationSent: boolean;
 };
 export type CandidatePage = {
@@ -54,7 +54,7 @@ export async function postCancel(token: string) {
   return res.status === 204;
 }
 
-// --- Démo uniquement ---
+// --- Demo only ---
 
 export async function getDemoTenants(): Promise<DemoTenant[]> {
   const res = await call("/dev/tenants");

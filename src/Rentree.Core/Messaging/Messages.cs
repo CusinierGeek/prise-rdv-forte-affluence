@@ -3,7 +3,7 @@ using Rentree.Core.Domain;
 
 namespace Rentree.Core.Messaging;
 
-/// <summary>Enveloppe transportée par le bus. <see cref="SessionKey"/> garantit l'ordre et la sérialisation par clé.</summary>
+/// <summary>Envelope carried by the bus. <see cref="SessionKey"/> guarantees per-key ordering and serialization.</summary>
 public sealed record Envelope(Guid MessageId, string Type, Guid TenantId, string SessionKey, string Payload, int Attempt = 0);
 
 public static class MessageTypes
@@ -14,12 +14,12 @@ public static class MessageTypes
     public const string Notify = "notify";
 }
 
-/// <summary>SlotId : l'attribution visée. Si la réservation a été réattribuée depuis, le message est périmé et ignoré.</summary>
+/// <summary>SlotId: the intended assignment. If the booking was reassigned since, the message is stale and ignored.</summary>
 public sealed record CreateCalendarEvent(Guid BookingId, Guid SlotId);
 /// <summary>
-/// Explicite : après une réattribution, la réservation ne pointe plus vers cette boîte ni cet événement.
-/// ThenInviteSlotId : réattribution. La nouvelle invitation n'est mise en file qu'APRÈS l'annulation de
-/// l'ancienne, pour que le candidat n'ait jamais deux invitations valides en même temps.
+/// Explicit: after a reassignment, the booking no longer points to this mailbox or event.
+/// ThenInviteSlotId: reassignment. The new invitation is enqueued only AFTER the old one is cancelled,
+/// so the candidate never holds two valid invitations at the same time.
 /// </summary>
 public sealed record RemoveCalendarEvent(Guid BookingId, string Mailbox, string? EventId, Guid? ThenInviteSlotId = null);
 public sealed record CalendarChanged(Guid InterviewerId, string ExternalEventId, string ChangeType);
@@ -27,7 +27,7 @@ public sealed record Notify(string To, string Template, Dictionary<string, strin
 
 public static class SessionKeys
 {
-    /// <summary>Tout ce qui touche le calendrier d'un intervieweur passe par la même session, donc en série.</summary>
+    /// <summary>Everything touching an interviewer's calendar goes through the same session, hence sequentially.</summary>
     public static string Interviewer(Guid tenantId, Guid interviewerId) => $"{tenantId:N}:iv:{interviewerId:N}";
     public static string Notification(Guid tenantId, string recipient) => $"{tenantId:N}:mail:{recipient}";
 }
@@ -48,7 +48,7 @@ public static class Outbox
         ?? throw new InvalidOperationException($"Charge utile invalide pour {e.Type}.");
 }
 
-/// <summary>Le service externe demande d'attendre (ex. HTTP 429 de Microsoft Graph avec Retry-After).</summary>
+/// <summary>The external service asks us to wait (e.g. HTTP 429 from Microsoft Graph with Retry-After).</summary>
 public sealed class RetryLaterException(TimeSpan delay, string reason) : Exception(reason)
 {
     public TimeSpan Delay { get; } = delay;

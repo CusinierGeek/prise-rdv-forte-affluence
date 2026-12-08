@@ -17,8 +17,8 @@ public interface IMessageHandler
 }
 
 /// <summary>
-/// Exécute un message dans sa propre portée DI, avec le locataire de l'enveloppe.
-/// Commun aux deux transports (mémoire et Azure Service Bus).
+/// Runs a message in its own DI scope, with the envelope's tenant.
+/// Shared by both transports (in-memory and Azure Service Bus).
 /// </summary>
 public sealed class MessageDispatcher(IServiceScopeFactory scopes, ILogger<MessageDispatcher> log)
 {

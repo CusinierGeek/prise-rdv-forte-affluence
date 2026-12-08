@@ -5,9 +5,9 @@ using Rentree.Core.Domain;
 namespace Rentree.Core.Data;
 
 /// <summary>
-/// Données de démonstration : deux organisations qui résolvent différemment les conflits avec Outlook,
-/// 12 intervieweurs chacune, une semaine d'entrevues de 30 minutes (720 plages par organisation).
-/// Avec 1 000 candidats pour 720 plages, la démo montre aussi le cas « complet ».
+/// Demo data: two organizations that resolve Outlook conflicts differently,
+/// 12 interviewers each, one week of 30-minute interviews (720 slots per organization).
+/// With 1,000 candidates for 720 slots, the demo also shows the "fully booked" case.
 /// </summary>
 public static class DevSeeder
 {

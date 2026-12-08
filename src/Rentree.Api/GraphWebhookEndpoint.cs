@@ -5,9 +5,9 @@ namespace Rentree.Api;
 public static class GraphWebhookEndpoint
 {
     /// <summary>
-    /// URL de notification des abonnements Microsoft Graph (/subscriptions, ressource users/{id}/events).
-    /// 1) Validation : Graph envoie ?validationToken=… et attend le jeton en text/plain, en moins de 10 s.
-    /// 2) Notifications : on authentifie, on écrit dans l'outbox, on répond 202 tout de suite.
+    /// Notification URL for Microsoft Graph subscriptions (/subscriptions, resource users/{id}/events).
+    /// 1) Validation: Graph sends ?validationToken=… and expects the token back as text/plain within 10 s.
+    /// 2) Notifications: authenticate, write to the outbox, reply 202 immediately.
     /// </summary>
     public static void MapGraphWebhook(this IEndpointRouteBuilder app) =>
         app.MapPost("/webhooks/graph", async (HttpRequest req, GraphWebhookIngest ingest, CancellationToken ct) =>

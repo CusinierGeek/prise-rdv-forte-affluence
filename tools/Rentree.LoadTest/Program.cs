@@ -1,12 +1,12 @@
-// Simule « 9 h 00 » : N candidats reçoivent leur lien et cliquent tous en même temps.
-// Comportement de foule réaliste : tout le monde vise les premières heures du lundi matin,
-// et en cas de conflit (409) on prend une des heures proposées par l'API.
+// Simulates "9:00 a.m.": N candidates receive their link and all click at the same time.
+// Realistic crowd behavior: everyone aims at the first hours of Monday morning,
+// and on conflict (409) picks one of the times offered by the API.
 //
-//   dotnet run -c Release --project tools/Rentree.LoadTest -- [api] [organisation] [candidats] [étalement-secondes] [rencontres-outlook]
+//   dotnet run -c Release --project tools/Rentree.LoadTest -- [api] [tenant] [candidates] [spread-seconds] [outlook-meetings]
 //   dotnet run -c Release --project tools/Rentree.LoadTest -- http://localhost:5080 college-horizon 1000 0 100
 //
-// [rencontres-outlook] : pendant la rafale, les intervieweurs ajoutent autant de rencontres d'une heure dans
-// Outlook, au hasard, y compris par-dessus des entrevues qui viennent d'être réservées.
+// [outlook-meetings]: during the burst, interviewers add that many one-hour meetings in Outlook,
+// at random, including over interviews that were just booked.
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -79,7 +79,7 @@ Console.WriteLine();
 Print("GET  page (plages)", pageLatency);
 Print("POST réservation", bookLatency);
 
-// Les effets externes (Outlook, courriels) se font en arrière-plan : combien de temps pour tout synchroniser ?
+// External effects (Outlook, emails) happen in the background: how long until everything is in sync?
 Console.WriteLine();
 Console.WriteLine("Attente de la synchronisation Outlook et des courriels…");
 var sync = Stopwatch.StartNew();
@@ -118,12 +118,12 @@ async Task<string> Candidate(Link link)
         var times = (await page.Content.ReadFromJsonAsync<Page>(json))!.Times;
         if (times.Count == 0) return "complet (aucune plage)";
 
-        // La foule vise les 20 premières heures (lundi matin).
+        // The crowd aims at the first 20 times (Monday morning).
         var target = times[Random.Shared.Next(Math.Min(20, times.Count))].StartsAt;
         for (var attempt = 1; attempt <= 6; attempt++)
         {
             sw.Restart();
-            // Comportement humain : après deux conflits, on clique « Prendre la première place libre ».
+            // Human behavior: after two conflicts, click "Take the first free spot".
             var firstAvailable = attempt > 2;
             var res = await Send(() => http.PostAsJsonAsync($"/api/b/{link.Token}/book",
                 firstAvailable ? new { startsAt = (DateTimeOffset?)null, firstAvailable } : new { startsAt = (DateTimeOffset?)target, firstAvailable }));
@@ -147,7 +147,7 @@ async Task<string> Candidate(Link link)
     catch (Exception ex) { return $"exception {ex.GetType().Name}"; }
 }
 
-// Le front respecte Retry-After quand la limite du locataire est atteinte.
+// The front end honors Retry-After when the tenant's limit is reached.
 async Task<HttpResponseMessage> Send(Func<Task<HttpResponseMessage>> send)
 {
     while (true)

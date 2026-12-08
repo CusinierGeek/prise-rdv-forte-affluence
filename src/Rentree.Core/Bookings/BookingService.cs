@@ -10,34 +10,34 @@ namespace Rentree.Core.Bookings;
 
 public enum BookingOutcome { Booked, AlreadyBooked, SlotTaken, NotFound }
 
-/// <param name="InvitationSent">L'entrevue (et son invitation Teams) existe dans l'agenda Exchange de l'intervieweur.</param>
+/// <param name="InvitationSent">The interview (and its Teams invitation) exists in the interviewer's Exchange calendar.</param>
 public sealed record BookingView(Guid Id, Guid SlotId, DateTimeOffset StartsAt, DateTimeOffset EndsAt, BookingStatus Status, bool InvitationSent = false);
 
 public sealed record BookingResult(BookingOutcome Outcome, BookingView? Booking, IReadOnlyList<TimeOption> Alternatives);
 
 /// <summary>
-/// Le cœur du problème. Aucun verrou distribué, aucune file d'attente devant la base : une seule instruction SQL,
-/// dans une transaction courte, qui choisit ET réserve une plage libre à l'heure demandée (voir <see cref="SlotClaims"/>).
+/// The heart of the problem. No distributed lock, no queue in front of the database: a single SQL statement,
+/// in a short transaction, that picks AND books a free slot at the requested time (see <see cref="SlotClaims"/>).
 ///
 ///   UPDATE "Slots" SET "BookedCount" = "BookedCount" + 1
-///   WHERE "Id" = (SELECT "Id" FROM "Slots" WHERE … "StartsAt" = @heure AND "Status" = 0 AND "BookedCount" &lt; "Capacity"
+///   WHERE "Id" = (SELECT "Id" FROM "Slots" WHERE … "StartsAt" = @time AND "Status" = 0 AND "BookedCount" &lt; "Capacity"
 ///                 ORDER BY … LIMIT 1 FOR NO KEY UPDATE SKIP LOCKED)
 ///   RETURNING …
 ///
-/// SKIP LOCKED : cent candidats qui visent 9 h 00 ne font pas la queue derrière la même ligne ; chacun prend la
-/// prochaine plage non verrouillée (un autre intervieweur, même heure). Aucune attente de verrou, donc aucun
-/// interblocage possible. La contrainte CHECK reste la dernière ligne de défense contre toute surréservation.
+/// SKIP LOCKED: a hundred candidates aiming at 9:00 do not queue behind the same row; each one takes the
+/// next unlocked slot (another interviewer, same time). No lock waits, hence no possible deadlock.
+/// The CHECK constraint remains the last line of defense against any overbooking.
 /// </summary>
 public sealed class BookingService(
     RentreeDb db, ITenantContext tenant, AvailabilityQuery availability, OutboxSignal outboxSignal)
 {
-    /// <summary>Le candidat choisit une heure précise.</summary>
+    /// <summary>The candidate picks a specific time.</summary>
     public Task<BookingResult> BookAsync(CandidateLink link, DateTimeOffset startsAt, CancellationToken ct) =>
         BookCoreAsync(link, startsAt.ToUniversalTime(), firstAvailable: false, ct);
 
     /// <summary>
-    /// « Prendre la première place libre » à partir d'une heure donnée : aucun conflit possible tant qu'il reste
-    /// une place dans la campagne. C'est la sortie de secours qui vide la foule à 9 h.
+    /// "Take the first free spot" from a given time: no conflict is possible while the campaign still has
+    /// a spot left. It is the escape hatch that drains the crowd at 9 a.m.
     /// </summary>
     public Task<BookingResult> BookFirstAvailableAsync(CandidateLink link, DateTimeOffset notBefore, CancellationToken ct) =>
         BookCoreAsync(link, notBefore.ToUniversalTime(), firstAvailable: true, ct);
@@ -53,7 +53,7 @@ public sealed class BookingService(
             }
             catch (Exception ex) when (round < 2 && IsDeadlock(ex))
             {
-                // PostgreSQL a déjà annulé la transaction victime : la rejouer est sans danger (rien n'a été validé).
+                // PostgreSQL already rolled back the victim transaction: replaying it is safe (nothing was committed).
                 db.ChangeTracker.Clear();
             }
         }
@@ -69,7 +69,7 @@ public sealed class BookingService(
     private async Task<BookingResult> TryBookAsync(CandidateLink link, DateTimeOffset startsAt, bool firstAvailable, CancellationToken ct)
     {
 
-        // Double-clic, onglet rouvert, nouvel essai réseau : on renvoie la réservation existante.
+        // Double click, reopened tab, network retry: return the existing booking.
         var current = await CurrentAsync(link, ct);
         if (current is { Status: BookingStatus.Confirmed }) return new(BookingOutcome.AlreadyBooked, current, []);
 
@@ -96,13 +96,13 @@ public sealed class BookingService(
         };
         db.Bookings.Add(booking);
 
-        // Les effets externes partent après la validation, via l'outbox (même transaction, donc jamais perdus).
+        // External side effects go out after commit, via the outbox (same transaction, so never lost).
         db.Outbox.Add(Outbox.Message(link.TenantId, MessageTypes.CreateCalendarEvent,
             SessionKeys.Interviewer(link.TenantId, claimed.InterviewerId), new CreateCalendarEvent(booking.Id, claimed.SlotId)));
         db.Outbox.Add(Outbox.Message(link.TenantId, MessageTypes.Notify,
             SessionKeys.Notification(link.TenantId, link.Email),
-            // Accusé de réception immédiat (« place retenue »), PAS une invitation : l'invitation Teams, unique,
-            // c'est Exchange qui l'envoie quand l'entrevue est créée dans l'agenda de l'intervieweur.
+            // Immediate acknowledgment ("spot held"), NOT an invitation: the single Teams invitation
+            // is sent by Exchange when the interview is created in the interviewer's calendar.
             new Notify(link.Email, "place-retenue", new() { ["startsAt"] = claimed.StartsAt.ToString("O") })));
 
         try
@@ -112,8 +112,8 @@ public sealed class BookingService(
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            // Deux requêtes du même candidat en parallèle : l'index unique partiel tranche.
-            // Le rollback annule aussi l'incrément du compteur de la plage.
+            // Two concurrent requests from the same candidate: the partial unique index decides.
+            // The rollback also undoes the slot counter increment.
             await tx.RollbackAsync(ct);
             db.ChangeTracker.Clear();
             return new(BookingOutcome.AlreadyBooked, await CurrentAsync(link, ct), []);
@@ -135,7 +135,7 @@ public sealed class BookingService(
         if (booking is null) return false;
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        // Transition conditionnelle : deux annulations simultanées ne décrémentent la plage qu'une fois.
+        // Conditional transition: two simultaneous cancellations decrement the slot only once.
         var cancelled = await db.Bookings
             .Where(b => b.Id == booking.Id && b.Status == BookingStatus.Confirmed)
             .ExecuteUpdateAsync(u => u.SetProperty(b => b.Status, BookingStatus.Cancelled), ct);
@@ -153,7 +153,7 @@ public sealed class BookingService(
         return true;
     }
 
-    /// <summary>La réservation confirmée du candidat, sinon la plus récente qui demande un nouveau choix.</summary>
+    /// <summary>The candidate's confirmed booking, otherwise the most recent one that needs a new choice.</summary>
     public Task<BookingView?> CurrentAsync(CandidateLink link, CancellationToken ct) =>
         db.Bookings.AsNoTracking()
             .Where(b => b.CampaignId == link.CampaignId && b.CandidateId == link.CandidateId && b.Status != BookingStatus.Cancelled)

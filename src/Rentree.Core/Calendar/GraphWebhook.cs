@@ -7,15 +7,15 @@ using Rentree.Core.Messaging;
 
 namespace Rentree.Core.Calendar;
 
-/// <summary>Forme d'une notification de changement Microsoft Graph (sous-ensemble utile).</summary>
+/// <summary>Shape of a Microsoft Graph change notification (useful subset).</summary>
 public sealed record GraphNotification(string SubscriptionId, string? ClientState, string ChangeType, string Resource, GraphResourceData? ResourceData);
 public sealed record GraphResourceData(string? Id);
 public sealed record GraphNotificationBatch(List<GraphNotification> Value);
 
 /// <summary>
-/// Le webhook ne fait presque rien, et c'est voulu : Graph exige une réponse rapide et relivre sinon.
-/// On authentifie (clientState propre à chaque abonnement), on écrit dans l'outbox, on répond 202.
-/// Le travail réel se fait dans la session de l'intervieweur.
+/// The webhook does almost nothing, by design: Graph requires a fast response and redelivers otherwise.
+/// Authenticate (per-subscription clientState), write to the outbox, reply 202.
+/// The real work happens in the interviewer's session.
 /// </summary>
 public sealed class GraphWebhookIngest(RentreeDb db, OutboxSignal signal, ILogger<GraphWebhookIngest> log)
 {

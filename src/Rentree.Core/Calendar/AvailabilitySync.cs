@@ -9,18 +9,18 @@ using Rentree.Core.Tenancy;
 namespace Rentree.Core.Calendar;
 
 /// <summary>
-/// « L'agenda Exchange a le dernier mot. » Notre base est un cache des disponibilités ; Exchange est la vérité.
-/// Toujours exécuté dans la session Service Bus de l'intervieweur : jamais en parallèle pour un même calendrier.
+/// "The Exchange calendar has the last word." Our database is a cache of availability; Exchange is the truth.
+/// Always runs in the interviewer's Service Bus session: never concurrently for the same calendar.
 ///
-/// Principe : on ne « rejoue » pas un événement, on <b>recalcule</b> l'état de la fenêtre touchée à partir
-/// des faits connus (rencontres Outlook). C'est idempotent : un webhook en double ou la réconciliation
-/// donnent le même résultat.
+/// Principle: we do not "replay" an event, we <b>recompute</b> the state of the affected window from
+/// the known facts (Outlook meetings). This is idempotent: a duplicate webhook or the reconciliation
+/// produce the same result.
 /// </summary>
 public sealed class AvailabilitySync(
     RentreeDb db, ITenantContext tenant, TenantCatalog tenants, ICalendarGateway calendar,
     LinkSigner links, AvailabilityQuery availability)
 {
-    /// <summary>Webhook Graph : un événement a été créé, modifié ou supprimé dans le calendrier.</summary>
+    /// <summary>Graph webhook: an event was created, updated or deleted in the calendar.</summary>
     public async Task ApplyChangeAsync(Guid interviewerId, string externalEventId, CancellationToken ct)
     {
         var iv = await db.Interviewers.AsNoTracking().FirstOrDefaultAsync(i => i.Id == interviewerId, ct);
@@ -28,20 +28,20 @@ public sealed class AvailabilitySync(
 
         var ev = await calendar.GetEventAsync(iv.Mailbox, externalEventId, ct);
 
-        // 1. Une de NOS entrevues ? On la reconnaît par l'identifiant stocké : si l'intervieweur l'a supprimée,
-        //    l'événement n'existe plus et on ne peut plus lire sa propriété étendue.
+        // 1. One of OUR interviews? Recognized by the stored identifier: if the interviewer deleted it,
+        //    the event no longer exists and its extended property can no longer be read.
         var owned = await db.Bookings.AsNoTracking()
             .FirstOrDefaultAsync(b => b.CalendarEventId == externalEventId && b.Status == BookingStatus.Confirmed, ct);
         if (owned is not null)
         {
-            // L'intervieweur a supprimé l'entrevue dans Outlook : Exchange a déjà envoyé l'annulation au candidat.
-            // Il a le dernier mot : la plage est bloquée et la réservation est résolue selon la politique du locataire.
+            // The interviewer deleted the interview in Outlook: Exchange already sent the cancellation to the candidate.
+            // It has the last word: the slot is blocked and the booking is resolved per the tenant's policy.
             if (ev is null) await InterviewRemovedFromOutlookAsync(iv, owned, ct);
             return;
         }
-        if (ev is not null && CalendarConventions.IsOwn(ev)) return; // écho de notre propre création
+        if (ev is not null && CalendarConventions.IsOwn(ev)) return; // echo of our own creation
 
-        // 2. Une rencontre personnelle : mettre à jour le miroir, puis recalculer les fenêtres avant/après.
+        // 2. A personal meeting: update the mirror, then recompute the before/after windows.
         var known = await db.ExternalBusy.FirstOrDefaultAsync(b => b.InterviewerId == iv.Id && b.ExternalEventId == externalEventId, ct);
         var windows = new List<(DateTimeOffset From, DateTimeOffset To)>();
         if (known is not null) windows.Add((known.StartsAt, known.EndsAt));
@@ -63,8 +63,8 @@ public sealed class AvailabilitySync(
     }
 
     /// <summary>
-    /// Relit l'agenda Exchange sur une fenêtre et remet le miroir local à niveau. Sert de filet de sécurité
-    /// (webhooks perdus, abonnement expiré) et de vérification juste avant d'envoyer une invitation.
+    /// Re-reads the Exchange calendar over a window and brings the local mirror up to date. Serves as a safety net
+    /// (lost webhooks, expired subscription) and as a check right before sending an invitation.
     /// </summary>
     public async Task ReconcileAsync(Guid interviewerId, DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
     {
@@ -103,13 +103,13 @@ public sealed class AvailabilitySync(
 
             if (shouldBlock)
             {
-                // Bloquer d'abord : à partir d'ici, plus aucune réservation ne peut passer sur cette plage.
+                // Block first: from here on, no booking can land on this slot.
                 var blocked = await db.Slots.Where(s => s.Id == slot.Id && s.Status == SlotStatus.Open)
                     .ExecuteUpdateAsync(u => u.SetProperty(s => s.Status, SlotStatus.Blocked), ct);
                 if (blocked == 1) touchedCampaigns.Add(slot.CampaignId);
 
-                // Exchange a le dernier mot : toute réservation confirmée sur une plage occupée est résolue,
-                // y compris si la plage était déjà bloquée (vérification avant invitation, réconciliation).
+                // Exchange has the last word: any confirmed booking on a busy slot is resolved,
+                // even if the slot was already blocked (pre-invitation check, reconciliation).
                 var bookings = await db.Bookings.AsNoTracking()
                     .Where(b => b.SlotId == slot.Id && b.Status == BookingStatus.Confirmed).ToListAsync(ct);
                 foreach (var b in bookings) await ResolveAsync(iv, slot, b, cancelOutlookEvent: true, ct);
@@ -131,18 +131,18 @@ public sealed class AvailabilitySync(
     {
         var slot = await db.Slots.AsNoTracking().FirstAsync(s => s.Id == booking.SlotId, ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        // On ne repropose pas la plage : l'intervieweur vient de dire qu'il ne sera pas là.
+        // Do not offer the slot again: the interviewer just said they will not be there.
         await db.Slots.Where(s => s.Id == slot.Id).ExecuteUpdateAsync(u => u.SetProperty(s => s.Status, SlotStatus.Blocked), ct);
-        await ResolveAsync(iv, slot, booking, cancelOutlookEvent: false, ct); // déjà annulée par Exchange
+        await ResolveAsync(iv, slot, booking, cancelOutlookEvent: false, ct); // already cancelled by Exchange
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         await availability.InvalidateAsync(slot.CampaignId, ct);
     }
 
     /// <summary>
-    /// L'entrevue ne tient plus chez cet intervieweur. Selon le locataire : réattribuer à la même heure chez un
-    /// collègue libre (nouvelle invitation Teams), sinon demander au candidat de choisir une autre heure.
-    /// Toutes les transitions sont conditionnelles : une annulation simultanée du candidat gagne proprement.
+    /// The interview no longer holds with this interviewer. Depending on the tenant: reassign at the same time to a
+    /// free colleague (new Teams invitation), otherwise ask the candidate to pick another time.
+    /// All transitions are conditional: a concurrent cancellation by the candidate wins cleanly.
     /// </summary>
     private async Task ResolveAsync(Interviewer iv, Slot slot, Booking b, bool cancelOutlookEvent, CancellationToken ct)
     {
@@ -163,12 +163,12 @@ public sealed class AvailabilitySync(
                     .SetProperty(x => x.CalendarSync, CalendarSyncStatus.Pending), ct);
             if (moved == 0)
             {
-                await Release(target.SlotId, ct); // annulée entre-temps : rendre la place prise pour rien
+                await Release(target.SlotId, ct); // cancelled in the meantime: give back the spot taken for nothing
                 return;
             }
             if (!cancelOutlookEvent)
             {
-                // L'ancienne entrevue n'existe plus (supprimée dans Outlook) : on peut inviter tout de suite.
+                // The old interview no longer exists (deleted in Outlook): we can invite right away.
                 db.Outbox.Add(Outbox.Message(tenantId, MessageTypes.CreateCalendarEvent,
                     SessionKeys.Interviewer(tenantId, target.InterviewerId), new CreateCalendarEvent(b.Id, target.SlotId)));
             }
@@ -190,9 +190,9 @@ public sealed class AvailabilitySync(
         await Release(slot.Id, ct);
         if (cancelOutlookEvent)
         {
-            // Même session que la création : passe toujours après elle. L'identifiant peut être inconnu
-            // (création en cours ou réponse perdue) : le gestionnaire retrouvera l'entrevue par sa clé.
-            // Réattribution : la nouvelle invitation sera mise en file par l'annulation, une fois celle-ci faite.
+            // Same session as the creation: always runs after it. The identifier may be unknown
+            // (creation in progress or lost response): the handler will find the interview by its key.
+            // Reassignment: the new invitation is enqueued by the cancellation, once it is done.
             db.Outbox.Add(Outbox.Message(tenantId, MessageTypes.RemoveCalendarEvent,
                 SessionKeys.Interviewer(tenantId, iv.Id), new RemoveCalendarEvent(b.Id, iv.Mailbox, b.CalendarEventId, target?.SlotId)));
         }

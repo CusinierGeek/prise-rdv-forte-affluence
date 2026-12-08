@@ -8,7 +8,7 @@ export async function openAsNewCandidate(formData: FormData) {
   redirect(`/reserver/${token}`);
 }
 
-/** Simule l'intervieweur qui ajoute une rencontre dans Outlook ; l'API reçoit ensuite la notification Graph. */
+/** Simulates the interviewer adding a meeting in Outlook; the API then receives the Graph notification. */
 export async function blockInOutlook(formData: FormData) {
   await addOutlookMeeting(
     String(formData.get("tenant")),
@@ -18,7 +18,7 @@ export async function blockInOutlook(formData: FormData) {
   );
 }
 
-/** « 2027-01-11T09:00 » saisi à l'heure de Toronto → instant UTC (gère l'heure d'été). */
+/** "2027-01-11T09:00" entered in Toronto time → UTC instant (handles daylight saving time). */
 function zonedToUtc(local: string, timeZone: string) {
   const asUtc = new Date(`${local}:00Z`);
   const parts = new Intl.DateTimeFormat("en-US", {

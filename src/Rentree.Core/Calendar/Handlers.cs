@@ -6,13 +6,13 @@ using Rentree.Core.Messaging;
 namespace Rentree.Core.Calendar;
 
 /// <summary>
-/// Crée l'entrevue Teams dans l'agenda de l'intervieweur ; c'est ce qui envoie L'invitation au candidat.
-/// « Ne part qu'une fois », malgré la livraison au moins une fois, les nouveaux essais et les réponses perdues :
-///   1. message périmé (réservation annulée, déplacée ou réattribuée depuis) → ignoré ;
-///   2. chercher d'abord l'entrevue par sa clé (propriété étendue) : une tentative précédente a peut-être abouti
-///      chez Exchange sans qu'on reçoive la réponse ;
-///   3. Exchange a le dernier mot : revérifier l'agenda juste avant d'inviter ;
-///   4. créer (transactionId en plus, comme second garde-fou côté Graph).
+/// Creates the Teams interview in the interviewer's calendar; this is what sends THE invitation to the candidate.
+/// "Goes out only once", despite at-least-once delivery, retries and lost responses:
+///   1. stale message (booking cancelled, moved or reassigned since) → ignored;
+///   2. first look up the interview by its key (extended property): a previous attempt may have succeeded
+///      at Exchange without us receiving the response;
+///   3. Exchange has the last word: recheck the calendar right before inviting;
+///   4. create (plus transactionId, as a second safeguard on the Graph side).
 /// </summary>
 public sealed class CreateCalendarEventHandler(RentreeDb db, ICalendarGateway calendar, AvailabilitySync sync) : IMessageHandler
 {
@@ -34,12 +34,12 @@ public sealed class CreateCalendarEventHandler(RentreeDb db, ICalendarGateway ca
             var busy = (await calendar.ListEventsAsync(b.Mailbox, b.StartsAt, b.EndsAt, ct)).Any(e => !CalendarConventions.IsOwn(e));
             if (busy)
             {
-                // L'intervieweur s'est rendu indisponible avant même que le webhook nous parvienne :
-                // on n'envoie rien, on bloque la plage et on résout la réservation (réattribution ou replanification).
+                // The interviewer became unavailable before the webhook even reached us:
+                // send nothing, block the slot and resolve the booking (reassignment or rescheduling).
                 await sync.ReconcileAsync(b.InterviewerId, b.StartsAt, b.EndsAt, ct);
                 return;
             }
-            // Peut lever RetryLaterException (429 → replanifié) ou un délai dépassé (→ nouvel essai, qui passera par l'étape 2).
+            // May throw RetryLaterException (429 → rescheduled) or a timeout (→ retry, which will go through step 2).
             interview = await calendar.CreateInterviewAsync(b.Mailbox,
                 new NewInterview(b.StartsAt, b.EndsAt, "Entrevue — rentrée", b.CandidateEmail, key), ct);
         }
@@ -51,8 +51,8 @@ public sealed class CreateCalendarEventHandler(RentreeDb db, ICalendarGateway ca
 }
 
 /// <summary>
-/// Annule l'entrevue dans Outlook (Exchange envoie l'annulation au candidat). Même session que la création :
-/// s'exécute toujours après elle, donc pas d'entrevue orpheline.
+/// Cancels the interview in Outlook (Exchange sends the cancellation to the candidate). Same session as the creation:
+/// always runs after it, so no orphaned interview.
 /// </summary>
 public sealed class RemoveCalendarEventHandler(RentreeDb db, ICalendarGateway calendar, OutboxSignal signal) : IMessageHandler
 {
@@ -66,14 +66,14 @@ public sealed class RemoveCalendarEventHandler(RentreeDb db, ICalendarGateway ca
 
         if (eventId is not null)
         {
-            await calendar.CancelInterviewAsync(msg.Mailbox, eventId, ct); // idempotent : 404 = déjà annulée
+            await calendar.CancelInterviewAsync(msg.Mailbox, eventId, ct); // idempotent: 404 = already cancelled
             await db.Bookings.Where(x => x.Id == msg.BookingId && x.CalendarEventId == eventId).ExecuteUpdateAsync(u => u
                 .SetProperty(x => x.CalendarEventId, (string?)null)
                 .SetProperty(x => x.CalendarSync, CalendarSyncStatus.Removed), ct);
         }
 
-        // Réattribution : l'ancienne invitation est annulée, la nouvelle peut partir (session du nouvel intervieweur).
-        // Rejouer ce message est sans danger : la création est elle-même idempotente.
+        // Reassignment: the old invitation is cancelled, the new one can go out (new interviewer's session).
+        // Replaying this message is safe: creation is itself idempotent.
         if (msg.ThenInviteSlotId is { } next)
         {
             var interviewerId = await db.Slots.Where(s => s.Id == next).Select(s => s.InterviewerId).FirstAsync(ct);

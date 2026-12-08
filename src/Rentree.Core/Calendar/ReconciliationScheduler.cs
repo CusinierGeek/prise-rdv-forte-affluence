@@ -14,9 +14,9 @@ public sealed class ReconciliationOptions
 }
 
 /// <summary>
-/// Planifie une réconciliation par intervieweur, en passant par l'outbox : elle s'exécute donc dans la même
-/// session que les webhooks et les créations d'entrevues, sans jamais se chevaucher avec eux.
-/// En production, une seule instance la déclenche (tâche planifiée Container Apps) ; ici, un minuteur suffit.
+/// Schedules one reconciliation per interviewer through the outbox: it therefore runs in the same
+/// session as webhooks and interview creations, never overlapping with them.
+/// In production a single instance triggers it (Container Apps scheduled job); here a timer is enough.
 /// </summary>
 public sealed class ReconciliationScheduler(IServiceScopeFactory scopes, OutboxSignal signal, IOptions<ReconciliationOptions> options, ILogger<ReconciliationScheduler> log)
     : BackgroundService
@@ -37,7 +37,7 @@ public sealed class ReconciliationScheduler(IServiceScopeFactory scopes, OutboxS
         var db = scope.ServiceProvider.GetRequiredService<RentreeDb>();
         var now = DateTimeOffset.UtcNow;
 
-        // Horizon : de maintenant jusqu'à la dernière plage future de chaque intervieweur.
+        // Horizon: from now until each interviewer's last future slot.
         var targets = await db.Slots.IgnoreQueryFilters()
             .Where(s => s.EndsAt > now)
             .GroupBy(s => new { s.TenantId, s.InterviewerId })

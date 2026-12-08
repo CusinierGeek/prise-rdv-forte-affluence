@@ -8,8 +8,8 @@ using Rentree.Core.Domain;
 namespace Rentree.Core.Tenancy;
 
 /// <summary>
-/// Configuration des locataires en mémoire (quelques milliers de lignes au plus), rafraîchie chaque minute.
-/// Lue à chaque requête (limitation de débit, résolution des conflits Outlook, couleurs) sans toucher la base.
+/// In-memory tenant configuration (a few thousand rows at most), refreshed every minute.
+/// Read on every request (rate limiting, Outlook conflict resolution, colors) without touching the database.
 /// </summary>
 public sealed class TenantCatalog(IServiceScopeFactory scopes)
 {
@@ -41,7 +41,7 @@ public sealed class TenantCatalogRefresher(TenantCatalog catalog) : BackgroundSe
         do
         {
             try { await catalog.RefreshAsync(ct); }
-            catch (Exception) when (!ct.IsCancellationRequested) { /* on garde la dernière version connue */ }
+            catch (Exception) when (!ct.IsCancellationRequested) { /* keep the last known version */ }
         } while (await timer.WaitForNextTickAsync(ct));
     }
 }

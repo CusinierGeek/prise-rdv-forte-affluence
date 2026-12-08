@@ -13,7 +13,7 @@ using Testcontainers.PostgreSql;
 
 namespace Rentree.Tests;
 
-/// <summary>Un vrai PostgreSQL (Testcontainers) : la concurrence se teste contre le vrai moteur, pas un simulacre.</summary>
+/// <summary>A real PostgreSQL (Testcontainers): concurrency is tested against the real engine, not a mock.</summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
     private readonly PostgreSqlContainer _pg = new PostgreSqlBuilder("postgres:17-alpine")
@@ -37,7 +37,7 @@ public sealed class PostgresFixture : IAsyncLifetime
 [CollectionDefinition("pg")]
 public sealed class PostgresCollection : ICollectionFixture<PostgresFixture>;
 
-/// <summary>Une application neuve par test : base vidée et réensemencée, simulateurs remis à zéro.</summary>
+/// <summary>A fresh application per test: database emptied and reseeded, simulators reset.</summary>
 public sealed class TestApp : IAsyncDisposable
 {
     public required ServiceProvider Services { get; init; }
@@ -103,7 +103,7 @@ public sealed class TestApp : IAsyncDisposable
     public Task<List<Slot>> SlotsAsync(Guid tenantId) =>
         Db(db => db.Slots.IgnoreQueryFilters().Include(s => s.Interviewer).Where(s => s.TenantId == tenantId).OrderBy(s => s.StartsAt).ThenBy(s => s.InterviewerId).ToListAsync());
 
-    /// <summary>Rejoue un message tel quel, comme le ferait une livraison « au moins une fois ».</summary>
+    /// <summary>Replays a message as is, as at-least-once delivery would.</summary>
     public Task DispatchAsync(Envelope e) => Services.GetRequiredService<MessageDispatcher>().DispatchAsync(e, CancellationToken.None);
 
     public async Task<BookingResult> BookAsync(CandidateLink link, DateTimeOffset startsAt)
@@ -112,18 +112,18 @@ public sealed class TestApp : IAsyncDisposable
         return await scope.ServiceProvider.GetRequiredService<BookingService>().BookAsync(link, startsAt, CancellationToken.None);
     }
 
-    /// <summary>La plage (et son intervieweur) réellement attribuée par la réservation.</summary>
+    /// <summary>The slot (and its interviewer) actually assigned by the booking.</summary>
     public Task<Slot> SlotOfAsync(BookingResult result) =>
         Db(db => db.Slots.IgnoreQueryFilters().Include(s => s.Interviewer).SingleAsync(s => s.Id == result.Booking!.SlotId));
 
-    /// <summary>Ne laisse ouvertes que les plages d'un seul intervieweur (scénarios centrés sur un calendrier).</summary>
+    /// <summary>Leaves only one interviewer's slots open (scenarios focused on one calendar).</summary>
     public Task OnlyInterviewerAsync(Guid tenantId, Guid interviewerId) =>
         Db(db => db.Slots.IgnoreQueryFilters().Where(s => s.TenantId == tenantId && s.InterviewerId != interviewerId)
             .ExecuteUpdateAsync(u => u.SetProperty(s => s.Status, SlotStatus.Blocked)));
 
     /// <summary>
-    /// Vide l'outbox en exécutant chaque message directement, comme le ferait le worker
-    /// (les 429 simulés sont respectés : on attend Retry-After puis on réessaie).
+    /// Drains the outbox by running each message directly, as the worker would
+    /// (simulated 429s are honored: wait for Retry-After, then retry).
     /// </summary>
     public async Task DrainAsync(TimeSpan? timeout = null)
     {
@@ -146,7 +146,7 @@ public sealed class TestApp : IAsyncDisposable
             foreach (var e in batch)
             {
                 try { await dispatcher.DispatchAsync(e, CancellationToken.None); }
-                // Comme le bus : 429 → replanifié ; toute autre erreur (délai dépassé…) → nouvel essai.
+                // Like the bus: 429 → rescheduled; any other error (timeout…) → retry.
                 catch (RetryLaterException) { retry.Add(e); }
                 catch (Exception) when (e.Attempt < 10) { retry.Add(e with { Attempt = e.Attempt + 1 }); }
             }

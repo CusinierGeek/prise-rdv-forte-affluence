@@ -7,22 +7,22 @@ namespace Rentree.Core.Bookings;
 public sealed record ClaimedSlot(Guid SlotId, Guid InterviewerId, DateTimeOffset StartsAt, DateTimeOffset EndsAt);
 
 /// <summary>
-/// Choisir ET réserver une plage en une seule instruction. Utilisé par la réservation du candidat et par
-/// la réattribution automatique quand Exchange invalide une entrevue.
+/// Pick AND book a slot in a single statement. Used by candidate booking and by
+/// automatic reassignment when Exchange invalidates an interview.
 /// </summary>
 public static class SlotClaims
 {
     private const int MaxAttempts = 6;
 
     /// <summary>
-    /// Toujours SKIP LOCKED : la transaction n'attend JAMAIS un verrou, donc elle ne peut participer à aucun
-    /// interblocage (par construction). Une ligne sautée n'étant pas forcément prise (rollback en cours,
-    /// capacité &gt; 1), on réessaie après une courte pause aléatoire tant que l'état validé montre de la place.
+    /// Always SKIP LOCKED: the transaction NEVER waits for a lock, so it cannot take part in any
+    /// deadlock (by construction). Since a skipped row is not necessarily taken (rollback in progress,
+    /// capacity &gt; 1), we retry after a short random pause while the committed state still shows room.
     /// </summary>
     /// <remarks>
-    /// Version précédente : un 2e essai en FOR UPDATE bloquant. Sous 10 000 clics simultanés, PostgreSQL y
-    /// détectait des interblocages (une transaction qui attend une ligne refusée au re-contrôle passe à la
-    /// suivante en conservant ses verrous ; trois transactions finissaient par s'attendre en cycle).
+    /// Previous version: a 2nd attempt with blocking FOR UPDATE. Under 10,000 simultaneous clicks, PostgreSQL
+    /// detected deadlocks there (a transaction waiting on a row that fails the recheck moves on to the next one
+    /// while keeping its locks; three transactions ended up waiting on each other in a cycle).
     /// </remarks>
     public static async Task<ClaimedSlot?> ClaimAsync(RentreeDb db, Guid tenantId, Guid campaignId, DateTimeOffset at,
         bool firstAvailable, Guid? excludeInterviewer, CancellationToken ct)
@@ -32,7 +32,7 @@ public static class SlotClaims
             var claimed = await ClaimOnceAsync(db, tenantId, campaignId, at, firstAvailable, excludeInterviewer, ct);
             if (claimed is not null) return claimed;
             if (!await AnyOpenAsync(db, tenantId, campaignId, at, firstAvailable, excludeInterviewer, ct)) return null;
-            // Les verrous sautés appartiennent à des transactions de quelques millisecondes.
+            // Skipped locks belong to transactions that last a few milliseconds.
             await Task.Delay(TimeSpan.FromMilliseconds(Random.Shared.Next(2, 10) * (attempt + 1)), ct);
         }
         return null;
@@ -41,11 +41,11 @@ public static class SlotClaims
     private static async Task<ClaimedSlot?> ClaimOnceAsync(RentreeDb db, Guid tenantId, Guid campaignId, DateTimeOffset at,
         bool firstAvailable, Guid? excludeInterviewer, CancellationToken ct)
     {
-        // SQL brut : les filtres globaux d'EF ne s'appliquent pas, d'où le "TenantId" explicite.
-        // Les fragments variables sont des constantes ; les valeurs sont paramétrées.
+        // Raw SQL: EF global query filters do not apply, hence the explicit "TenantId".
+        // Variable fragments are constants; values are parameterized.
         var timeFilter = firstAvailable ? "\"StartsAt\" >= @at" : "\"StartsAt\" = @at";
         var order = firstAvailable ? "\"StartsAt\", \"BookedCount\", \"Id\"" : "\"BookedCount\", \"Id\"";
-        // FOR NO KEY UPDATE : on ne modifie aucune clé ; pas besoin du verrou le plus fort.
+        // FOR NO KEY UPDATE: no key column changes, so the strongest lock is not needed.
         var sql = $"""
             UPDATE "Slots" SET "BookedCount" = "BookedCount" + 1
             WHERE "Id" = (
@@ -58,7 +58,7 @@ public static class SlotClaims
                 FOR NO KEY UPDATE SKIP LOCKED)
             RETURNING "Id" AS "SlotId", "InterviewerId", "StartsAt", "EndsAt"
             """;
-#pragma warning disable EF1002 // fragments constants, valeurs paramétrées
+#pragma warning disable EF1002 // constant fragments, parameterized values
         var rows = await db.Database.SqlQueryRaw<ClaimedSlot>(sql,
                 new NpgsqlParameter("tenant", tenantId),
                 new NpgsqlParameter("campaign", campaignId),
@@ -69,7 +69,7 @@ public static class SlotClaims
         return rows.SingleOrDefault();
     }
 
-    /// <summary>Selon l'état validé (READ COMMITTED), reste-t-il au moins une place correspondant à la demande ?</summary>
+    /// <summary>According to the committed state (READ COMMITTED), is there at least one spot matching the request?</summary>
     private static Task<bool> AnyOpenAsync(RentreeDb db, Guid tenantId, Guid campaignId, DateTimeOffset at,
         bool firstAvailable, Guid? excludeInterviewer, CancellationToken ct) =>
         db.Slots.IgnoreQueryFilters().AnyAsync(s => s.TenantId == tenantId && s.CampaignId == campaignId

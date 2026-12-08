@@ -1,4 +1,4 @@
-// Les heures sont stockées en UTC et affichées dans le fuseau de la campagne, pas celui du navigateur.
+// Times are stored in UTC and displayed in the campaign's time zone, not the browser's.
 
 export function dayKey(iso: string, timeZone: string) {
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));

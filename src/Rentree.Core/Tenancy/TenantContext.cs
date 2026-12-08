@@ -1,9 +1,9 @@
 namespace Rentree.Core.Tenancy;
 
 /// <summary>
-/// Locataire de la requête ou du message en cours. Il est fixé une seule fois, à partir du lien signé
-/// (candidat), de l'abonnement Graph (webhook) ou de l'enveloppe du message (worker).
-/// Tant qu'il n'est pas fixé, les filtres globaux d'EF Core ne retournent aucune ligne : on échoue fermé.
+/// Tenant of the current request or message. It is set exactly once, from the signed link
+/// (candidate), the Graph subscription (webhook) or the message envelope (worker).
+/// Until it is set, EF Core global query filters return no rows: we fail closed.
 /// </summary>
 public interface ITenantContext
 {

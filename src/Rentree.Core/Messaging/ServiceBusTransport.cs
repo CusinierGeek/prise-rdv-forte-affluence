@@ -7,18 +7,18 @@ namespace Rentree.Core.Messaging;
 
 public sealed class ServiceBusOptions
 {
-    /// <summary>Espace de noms complet, ex. « rentree-prod.servicebus.windows.net » (identité managée, pas de secret).</summary>
+    /// <summary>Fully qualified namespace, e.g. "rentree-prod.servicebus.windows.net" (managed identity, no secret).</summary>
     public string? FullyQualifiedNamespace { get; set; }
-    /// <summary>Chaîne de connexion : uniquement pour l'émulateur local.</summary>
+    /// <summary>Connection string: local emulator only.</summary>
     public string? ConnectionString { get; set; }
-    /// <summary>File créée avec RequiresSession = true, détection des doublons et MaxDeliveryCount = 6.</summary>
+    /// <summary>Queue created with RequiresSession = true, duplicate detection and MaxDeliveryCount = 6.</summary>
     public string QueueName { get; set; } = "integrations";
     public int MaxConcurrentSessions { get; set; } = 64;
 }
 
 /// <summary>
-/// Transport de production. SessionId = SessionKey (ordre par intervieweur), MessageId = identifiant
-/// de l'outbox (la détection des doublons de Service Bus absorbe une republication de l'outbox).
+/// Production transport. SessionId = SessionKey (per-interviewer ordering), MessageId = outbox identifier
+/// (Service Bus duplicate detection absorbs an outbox republish).
 /// </summary>
 public sealed class ServiceBusBus(ServiceBusClient client, IOptions<ServiceBusOptions> options) : IMessageBus, IAsyncDisposable
 {
@@ -26,7 +26,7 @@ public sealed class ServiceBusBus(ServiceBusClient client, IOptions<ServiceBusOp
 
     public async Task PublishAsync(IReadOnlyList<Envelope> messages, CancellationToken ct)
     {
-        // Plusieurs lots si nécessaire, en conservant l'ordre de l'outbox.
+        // Several batches if needed, preserving outbox order.
         var queue = new Queue<ServiceBusMessage>(messages.Select(m => ToMessage(m)));
         while (queue.Count > 0)
         {
@@ -42,7 +42,7 @@ public sealed class ServiceBusBus(ServiceBusClient client, IOptions<ServiceBusOp
 
     private static ServiceBusMessage ToMessage(Envelope e, bool retry = false) => new(BinaryData.FromString(e.Payload))
     {
-        // Un nouvel essai planifié doit échapper à la détection des doublons.
+        // A scheduled retry must escape duplicate detection.
         MessageId = retry ? $"{e.MessageId:N}-{e.Attempt}" : e.MessageId.ToString("N"),
         SessionId = e.SessionKey,
         Subject = e.Type,
@@ -54,8 +54,8 @@ public sealed class ServiceBusBus(ServiceBusClient client, IOptions<ServiceBusOp
 }
 
 /// <summary>
-/// Consommateur Service Bus (un message à la fois par session). En cas d'échec, le message est abandonné ;
-/// Service Bus le relivre puis l'envoie en lettres mortes après MaxDeliveryCount.
+/// Service Bus consumer (one message at a time per session). On failure the message is abandoned;
+/// Service Bus redelivers it, then dead-letters it after MaxDeliveryCount.
 /// </summary>
 public sealed class ServiceBusConsumer(
     ServiceBusClient client, IMessageBus bus, MessageDispatcher dispatcher,
@@ -85,7 +85,7 @@ public sealed class ServiceBusConsumer(
             }
             catch (RetryLaterException ex)
             {
-                // Planifier une copie puis compléter l'original : la session n'est pas bloquée pendant l'attente.
+                // Schedule a copy then complete the original: the session is not blocked while waiting.
                 await bus.ScheduleAsync(envelope with { Attempt = envelope.Attempt + 1 }, DateTimeOffset.UtcNow + ex.Delay, args.CancellationToken);
                 await args.CompleteMessageAsync(m, args.CancellationToken);
             }

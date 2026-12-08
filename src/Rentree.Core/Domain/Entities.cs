@@ -1,14 +1,14 @@
 namespace Rentree.Core.Domain;
 
 /// <summary>
-/// L'agenda Exchange a TOUJOURS le dernier mot : si l'intervieweur est occupé dans Outlook, l'entrevue ne tient pas.
-/// La seule chose qu'une organisation configure, c'est la façon de retomber sur ses pieds.
+/// The Exchange calendar ALWAYS has the last word: if the interviewer is busy in Outlook, the interview does not hold.
+/// The only thing an organization configures is how to recover.
 /// </summary>
 public enum ConflictResolution
 {
-    /// <summary>Même heure, autre intervieweur libre (le candidat reçoit une nouvelle invitation) ; sinon on lui demande de choisir.</summary>
+    /// <summary>Same time, another free interviewer (the candidate receives a new invitation); otherwise ask them to choose.</summary>
     ReassignThenAsk = 0,
-    /// <summary>Toujours demander au candidat de choisir une nouvelle heure (ex. : entrevue avec une personne précise).</summary>
+    /// <summary>Always ask the candidate to pick a new time (e.g. interview with a specific person).</summary>
     AskCandidate = 1,
 }
 
@@ -18,7 +18,7 @@ public enum BookingStatus { Confirmed = 0, NeedsReschedule = 1, Cancelled = 2 }
 
 public enum CalendarSyncStatus { Pending = 0, Synced = 1, Removed = 2 }
 
-/// <summary>Un locataire (une organisation cliente). Sa configuration vit en données, pas en code.</summary>
+/// <summary>A tenant (a client organization). Its configuration lives in data, not in code.</summary>
 public sealed class Tenant
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
@@ -27,7 +27,7 @@ public sealed class Tenant
     public string PrimaryColor { get; set; } = "#1f4fd1";
     public string Locale { get; set; } = "fr-CA";
     public ConflictResolution ConflictResolution { get; set; } = ConflictResolution.ReassignThenAsk;
-    /// <summary>Budget de requêtes par seconde pour ce locataire : un locataire bruyant ne ralentit pas les autres.</summary>
+    /// <summary>Requests-per-second budget for this tenant: a noisy tenant does not slow down the others.</summary>
     public int RequestsPerSecond { get; set; } = 300;
 }
 
@@ -36,7 +36,7 @@ public sealed class Interviewer
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid TenantId { get; set; }
     public required string Name { get; set; }
-    /// <summary>Boîte Exchange Online (UPN) utilisée avec Microsoft Graph.</summary>
+    /// <summary>Exchange Online mailbox (UPN) used with Microsoft Graph.</summary>
     public required string Mailbox { get; set; }
 }
 
@@ -49,7 +49,7 @@ public sealed class Campaign
     public int DurationMinutes { get; set; } = 30;
 }
 
-/// <summary>Une plage d'entrevue. <see cref="BookedCount"/> est le compteur protégé par une mise à jour conditionnelle.</summary>
+/// <summary>An interview slot. <see cref="BookedCount"/> is the counter guarded by a conditional update.</summary>
 public sealed class Slot
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
@@ -79,7 +79,7 @@ public sealed class Booking
     public CalendarSyncStatus CalendarSync { get; set; } = CalendarSyncStatus.Pending;
 }
 
-/// <summary>Miroir local d'une rencontre qu'un intervieweur a ajoutée lui-même dans Outlook.</summary>
+/// <summary>Local mirror of a meeting an interviewer added themselves in Outlook.</summary>
 public sealed class ExternalBusy
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
@@ -90,7 +90,7 @@ public sealed class ExternalBusy
     public DateTimeOffset EndsAt { get; set; }
 }
 
-/// <summary>Abonnement Microsoft Graph (notifications de changement) sur le calendrier d'un intervieweur.</summary>
+/// <summary>Microsoft Graph subscription (change notifications) on an interviewer's calendar.</summary>
 public sealed class CalendarSubscription
 {
     public required string Id { get; set; }
@@ -100,7 +100,7 @@ public sealed class CalendarSubscription
     public DateTimeOffset ExpiresAt { get; set; }
 }
 
-/// <summary>Patron « transactional outbox » : le message est écrit dans la même transaction que la réservation.</summary>
+/// <summary>Transactional outbox pattern: the message is written in the same transaction as the booking.</summary>
 public sealed class OutboxMessage
 {
     public long Id { get; set; }

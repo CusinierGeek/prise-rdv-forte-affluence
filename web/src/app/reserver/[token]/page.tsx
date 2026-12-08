@@ -5,8 +5,8 @@ import { Booker } from "./booker";
 
 export const metadata: Metadata = { title: "Réserver mon entrevue" };
 
-// La page n'attend pas les paramètres elle-même : le squelette est servi tout de suite,
-// les données du candidat arrivent en streaming (Cache Components de Next.js 16).
+// The page does not await params itself: the shell is served immediately,
+// the candidate's data streams in (Next.js 16 Cache Components).
 export default function Page({ params }: { params: Promise<{ token: string }> }) {
   return (
     <main className="shell">

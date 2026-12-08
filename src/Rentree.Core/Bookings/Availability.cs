@@ -7,15 +7,15 @@ using Rentree.Core.Tenancy;
 namespace Rentree.Core.Bookings;
 
 /// <summary>
-/// Ce que voit le candidat : une heure et le nombre de places restantes, toutes plages d'intervieweurs confondues.
-/// Pour lui, 9 h 00 avec l'intervieweur A ou B, c'est la même chose ; c'est ce qui casse l'effet de foule.
+/// What the candidate sees: a time and the number of remaining spots, across all interviewers' slots.
+/// To them, 9:00 with interviewer A or B is the same thing; that is what breaks the thundering herd.
 /// </summary>
 public sealed record TimeOption(DateTimeOffset StartsAt, DateTimeOffset EndsAt, int Remaining);
 
 /// <summary>
-/// Lecture des heures disponibles. À 9 h, mille personnes chargent la même liste : un micro-cache de 2 secondes
-/// (HybridCache, qui protège aussi contre la ruée sur une clé expirée) transforme mille requêtes SQL en une.
-/// Une liste légèrement périmée est acceptable : la réservation, elle, est toujours vérifiée en base.
+/// Reads available times. At 9 a.m. a thousand people load the same list: a 2-second micro-cache
+/// (HybridCache, which also protects against stampedes on an expired key) turns a thousand SQL queries into one.
+/// A slightly stale list is acceptable: the booking itself is always checked against the database.
 /// </summary>
 public sealed class AvailabilityQuery(RentreeDb db, ITenantContext tenant, HybridCache cache)
 {
@@ -33,7 +33,7 @@ public sealed class AvailabilityQuery(RentreeDb db, ITenantContext tenant, Hybri
 
     public ValueTask InvalidateAsync(Guid campaignId, CancellationToken ct) => cache.RemoveAsync(Key(campaignId), ct);
 
-    /// <summary>Heures encore libres les plus proches de celle qui vient d'être remplie (requête fraîche, sans cache).</summary>
+    /// <summary>Free times closest to the one that just filled up (fresh query, no cache).</summary>
     public async Task<List<TimeOption>> AlternativesAsync(Guid campaignId, DateTimeOffset near, int count, CancellationToken ct)
     {
         var open = Open(db, campaignId);

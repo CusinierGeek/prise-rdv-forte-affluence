@@ -9,13 +9,13 @@ namespace Rentree.Api;
 public sealed record OrganizationDto(string Name, string PrimaryColor, string Locale);
 public sealed record CampaignDto(string Name, string TimeZone, int DurationMinutes);
 public sealed record CandidatePageDto(OrganizationDto Organization, CampaignDto Campaign, string Email, BookingView? Booking, IReadOnlyList<TimeOption> Times);
-/// <summary>StartsAt : l'heure choisie. FirstAvailable : « la première place libre à partir de StartsAt (ou de maintenant) ».</summary>
+/// <summary>StartsAt: the chosen time. FirstAvailable: "the first free spot from StartsAt (or from now)".</summary>
 public sealed record BookRequest(DateTimeOffset? StartsAt, bool FirstAvailable = false);
 public sealed record BookResponse(BookingOutcome Outcome, BookingView? Booking, IReadOnlyList<TimeOption> Alternatives);
 
 /// <summary>
-/// Parcours du candidat. Tout part du lien signé : il donne le locataire, la campagne et le candidat,
-/// sans session ni compte. Les routes ne prennent jamais d'identifiant de locataire du client.
+/// Candidate flow. Everything starts from the signed link: it yields the tenant, the campaign and the candidate,
+/// with no session and no account. Routes never accept a tenant identifier from the client.
 /// </summary>
 public static class CandidateEndpoints
 {

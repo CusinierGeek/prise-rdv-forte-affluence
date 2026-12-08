@@ -8,14 +8,14 @@ using Rentree.Core.Messaging;
 namespace Rentree.Tests;
 
 /// <summary>
-/// « L'invitation Teams ne part qu'une fois » et « l'agenda Exchange a le dernier mot ».
-/// Données : 2 intervieweurs par organisation ; à une même heure, la 1re réservation va à iv01.
-/// Collège Horizon : ReassignThenAsk. Santé Boréal : AskCandidate.
+/// "The Teams invitation goes out only once" and "the Exchange calendar has the last word".
+/// Data: 2 interviewers per organization; at a given time, the 1st booking goes to iv01.
+/// Collège Horizon: ReassignThenAsk. Santé Boréal: AskCandidate.
 /// </summary>
 [Collection("pg")]
 public sealed class OutlookSyncTests(PostgresFixture pg)
 {
-    // ---------- L'invitation Teams ne part qu'une fois ----------
+    // ---------- The Teams invitation goes out only once ----------
 
     [Fact]
     public async Task Une_reservation_envoie_exactement_une_invitation_Teams()
@@ -29,14 +29,14 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
         Assert.NotNull(interview.JoinUrl);
         Assert.Equal(1, app.Graph.InvitationsSent);
         Assert.Equal(CalendarSyncStatus.Synced, (await BookingAsync(app)).CalendarSync);
-        // Le courriel de la plateforme est un accusé de réception, pas une seconde invitation.
+        // The platform email is an acknowledgment, not a second invitation.
         Assert.Single(app.Notifier.Sent, n => n.Notification.To == candidate.Email && n.Notification.Template == "place-retenue");
     }
 
     [Fact]
     public async Task Reponse_perdue_apres_creation_le_nouvel_essai_ne_renvoie_pas_l_invitation()
     {
-        // Chaque création aboutit chez Exchange, mais la réponse HTTP se perd (délai dépassé).
+        // Every creation succeeds at Exchange, but the HTTP response is lost (timeout).
         await using var app = await TestApp.StartAsync(pg, NoLatency(ambiguous: 1.0));
         var (slot, _) = await BookFirstAsync(app, "college-horizon");
 
@@ -57,7 +57,7 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
         var outbox = await app.Db(db => db.Outbox.SingleAsync(m => m.Type == MessageTypes.CreateCalendarEvent));
         var envelope = new Envelope(outbox.MessageId, outbox.Type, outbox.TenantId, outbox.SessionKey, outbox.Payload);
 
-        // Livraison au moins une fois : le même message, plusieurs fois (en série, comme dans une session).
+        // At-least-once delivery: the same message, several times (sequentially, as within a session).
         for (var i = 0; i < 5; i++) await app.DispatchAsync(envelope);
 
         Assert.Equal(1, app.Graph.InvitationsSent);
@@ -98,7 +98,7 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
         Assert.Equal(0, app.Graph.CountEvents(CalendarConventions.IsOwn));
     }
 
-    // ---------- L'agenda Exchange a le dernier mot ----------
+    // ---------- The Exchange calendar has the last word ----------
 
     [Fact]
     public async Task Rencontre_Outlook_sur_une_entrevue_reattribuee_a_un_collegue_libre_a_la_meme_heure()
@@ -113,12 +113,12 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
         var booking = await BookingAsync(app);
         Assert.Equal(BookingStatus.Confirmed, booking.Status);
         var newSlot = await app.Db(db => db.Slots.IgnoreQueryFilters().Include(s => s.Interviewer).SingleAsync(s => s.Id == booking.SlotId));
-        Assert.Equal(slot.StartsAt, newSlot.StartsAt);                 // même heure pour le candidat
-        Assert.NotEqual(slot.InterviewerId, newSlot.InterviewerId);    // autre intervieweur
+        Assert.Equal(slot.StartsAt, newSlot.StartsAt);                 // same time for the candidate
+        Assert.NotEqual(slot.InterviewerId, newSlot.InterviewerId);    // another interviewer
         Assert.DoesNotContain(app.Graph.Events(slot.Interviewer!.Mailbox), CalendarConventions.IsOwn);
         Assert.Single(app.Graph.Events(newSlot.Interviewer!.Mailbox));
-        Assert.Equal((2, 1), (app.Graph.InvitationsSent, app.Graph.CancellationsSent)); // annulation + nouvelle invitation
-        Assert.Equal(0, app.Graph.DuplicateInvitations); // jamais deux invitations valides en même temps
+        Assert.Equal((2, 1), (app.Graph.InvitationsSent, app.Graph.CancellationsSent)); // cancellation + new invitation
+        Assert.Equal(0, app.Graph.DuplicateInvitations); // never two valid invitations at the same time
         Assert.Equal(SlotStatus.Blocked, (await SlotAsync(app, slot.Id)).Status);
         Assert.Equal(0, (await SlotAsync(app, slot.Id)).BookedCount);
     }
@@ -126,7 +126,7 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
     [Fact]
     public async Task Rencontre_Outlook_et_aucun_collegue_libre_le_candidat_choisit_une_autre_heure()
     {
-        await using var app = await TestApp.StartAsync(pg); // ReassignThenAsk, mais tout le monde est pris à 9 h
+        await using var app = await TestApp.StartAsync(pg); // ReassignThenAsk, but everyone is busy at 9 a.m.
         var (tenant, _) = await app.TenantAsync("college-horizon");
         var nineAm = (await app.SlotsAsync(tenant.Id))[0].StartsAt;
         var first = await app.BookAsync(await app.CandidateAsync("college-horizon"), nineAm);
@@ -155,7 +155,7 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
 
         Assert.Equal(BookingStatus.NeedsReschedule, (await BookingAsync(app)).Status);
         Assert.Equal(0, app.Graph.CountEvents(CalendarConventions.IsOwn));
-        // Avec le lien reçu, il reprend une place (même heure, l'autre intervieweur est libre).
+        // With the link received, they take a spot again (same time, the other interviewer is free).
         var rebooked = await app.BookAsync(candidate, slot.StartsAt);
         Assert.Equal(BookingOutcome.Booked, rebooked.Outcome);
         Assert.NotEqual(slot.Id, rebooked.Booking!.SlotId);
@@ -166,13 +166,13 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
     {
         await using var app = await TestApp.StartAsync(pg);
         var (slot, _) = await BookFirstAsync(app, "college-horizon");
-        // L'intervieweur se bloque dans Outlook juste après la réservation ; la notification Graph n'est pas encore là.
+        // The interviewer blocks time in Outlook right after the booking; the Graph notification has not arrived yet.
         app.Graph.AddMeetingFromOutlook(slot.Interviewer!.Mailbox, slot.StartsAt, slot.EndsAt, "Urgence");
 
         await app.DrainAsync();
 
-        Assert.DoesNotContain(app.Graph.Events(slot.Interviewer.Mailbox), CalendarConventions.IsOwn); // rien envoyé chez lui
-        Assert.Equal(1, app.Graph.InvitationsSent);                                                  // une seule, chez le collègue
+        Assert.DoesNotContain(app.Graph.Events(slot.Interviewer.Mailbox), CalendarConventions.IsOwn); // nothing sent to them
+        Assert.Equal(1, app.Graph.InvitationsSent);                                                  // just one, at the colleague's
         Assert.Equal(0, app.Graph.CancellationsSent);
         var booking = await BookingAsync(app);
         Assert.NotEqual(slot.Id, booking.SlotId);
@@ -186,16 +186,16 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
         await app.DrainAsync();
         var interview = Assert.Single(app.Graph.Events(slot.Interviewer!.Mailbox));
 
-        app.Graph.DeleteFromOutlook(slot.Interviewer.Mailbox, interview.Id); // Exchange envoie lui-même l'annulation
+        app.Graph.DeleteFromOutlook(slot.Interviewer.Mailbox, interview.Id); // Exchange sends the cancellation itself
         await NotifyAsync(app, slot, interview.Id, "deleted");
         await app.DrainAsync();
 
         var booking = await BookingAsync(app);
         Assert.Equal(BookingStatus.Confirmed, booking.Status);
         Assert.NotEqual(slot.Id, booking.SlotId);
-        Assert.Equal(SlotStatus.Blocked, (await SlotAsync(app, slot.Id)).Status); // on ne repropose pas sa plage
+        Assert.Equal(SlotStatus.Blocked, (await SlotAsync(app, slot.Id)).Status); // their slot is not offered again
         Assert.Equal(2, app.Graph.InvitationsSent);
-        Assert.Equal(0, app.Graph.CancellationsSent); // nous n'avons rien annulé : Exchange l'a fait
+        Assert.Equal(0, app.Graph.CancellationsSent); // we cancelled nothing: Exchange did
     }
 
     [Fact]
@@ -221,17 +221,17 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
         await using var app = await TestApp.StartAsync(pg);
         var (slot, _) = await BookFirstAsync(app, "college-horizon");
         await app.DrainAsync();
-        // Rencontre ajoutée dans Outlook par-dessus l'entrevue, mais la notification Graph n'arrive jamais.
+        // Meeting added in Outlook over the interview, but the Graph notification never arrives.
         app.Graph.AddMeetingFromOutlook(slot.Interviewer!.Mailbox, slot.StartsAt, slot.EndsAt, "Rencontre");
 
         await app.Services.GetRequiredService<ReconciliationScheduler>().ScheduleAllAsync(CancellationToken.None);
         await app.DrainAsync();
 
         Assert.Equal(SlotStatus.Blocked, (await SlotAsync(app, slot.Id)).Status);
-        Assert.NotEqual(slot.Id, (await BookingAsync(app)).SlotId); // réattribuée
+        Assert.NotEqual(slot.Id, (await BookingAsync(app)).SlotId); // reassigned
     }
 
-    // ---------- outils ----------
+    // ---------- helpers ----------
 
     private static FakeGraphOptions NoLatency(double ambiguous = 0) => new()
     {

@@ -4,10 +4,10 @@ using Rentree.Core.Messaging;
 namespace Rentree.Core.Calendar;
 
 /// <summary>
-/// Simulateur d'Exchange Online / Microsoft Graph, fidèle sur ce qui casse en vrai :
-/// latence, limitation 429 par boîte aux lettres, et <b>échec ambigu</b> (l'événement est créé et
-/// l'invitation Teams part, mais la réponse HTTP se perd : l'appelant ne sait pas si ça a marché).
-/// Il compte les invitations et annulations « envoyées » pour prouver qu'il n'y a pas de doublon.
+/// Exchange Online / Microsoft Graph simulator, faithful to what breaks for real:
+/// latency, per-mailbox 429 throttling, and <b>ambiguous failure</b> (the event is created and
+/// the Teams invitation goes out, but the HTTP response is lost: the caller does not know whether it worked).
+/// It counts "sent" invitations and cancellations to prove there are no duplicates.
 /// </summary>
 public sealed class FakeGraphCalendar(FakeGraphOptions? options = null) : ICalendarGateway
 {
@@ -21,8 +21,8 @@ public sealed class FakeGraphCalendar(FakeGraphOptions? options = null) : ICalen
     public long CancellationsSent => Interlocked.Read(ref _cancellations);
     public long AmbiguousFailures => Interlocked.Read(ref _ambiguous);
     /// <summary>
-    /// Invitations envoyées alors qu'une autre, pour la même réservation, était encore valide (non annulée).
-    /// Doit toujours valoir 0. Une réattribution (annulation puis nouvelle invitation) n'en est pas une.
+    /// Invitations sent while another one for the same booking was still valid (not cancelled).
+    /// Must always be 0. A reassignment (cancellation then new invitation) is not one.
     /// </summary>
     public long DuplicateInvitations => Interlocked.Read(ref _duplicates);
 
@@ -69,7 +69,7 @@ public sealed class FakeGraphCalendar(FakeGraphOptions? options = null) : ICalen
         return Mailbox(mailbox).Values.Where(e => CalendarConventions.Overlaps(e, from, to)).OrderBy(e => e.Start).ToList();
     }
 
-    // --- Ce que fait l'intervieweur directement dans Outlook (hors plateforme) ---
+    // --- What the interviewer does directly in Outlook (outside the platform) ---
 
     public CalendarEvent AddMeetingFromOutlook(string mailbox, DateTimeOffset start, DateTimeOffset end, string subject)
     {
@@ -78,7 +78,7 @@ public sealed class FakeGraphCalendar(FakeGraphOptions? options = null) : ICalen
         return e;
     }
 
-    /// <summary>Supprimer un événement depuis Outlook (une rencontre perso, ou l'entrevue elle-même).</summary>
+    /// <summary>Delete an event from Outlook (a personal meeting, or the interview itself).</summary>
     public bool DeleteFromOutlook(string mailbox, string eventId) => Mailbox(mailbox).TryRemove(eventId, out _);
 
     public IReadOnlyList<CalendarEvent> Events(string mailbox) => Mailbox(mailbox).Values.ToList();
@@ -116,6 +116,6 @@ public sealed class FakeGraphOptions
     public int MaxWritesPerMailboxPerWindow { get; set; } = 4;
     public TimeSpan Window { get; set; } = TimeSpan.FromSeconds(1);
     public TimeSpan RetryAfter { get; set; } = TimeSpan.FromSeconds(1);
-    /// <summary>Proportion des créations qui réussissent chez Exchange mais dont la réponse se perd.</summary>
+    /// <summary>Share of creations that succeed at Exchange but whose response is lost.</summary>
     public double AmbiguousFailureRate { get; set; }
 }

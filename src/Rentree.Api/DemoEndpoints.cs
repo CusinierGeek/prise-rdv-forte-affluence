@@ -13,8 +13,8 @@ public sealed record LinkDto(string CandidateId, string Email, string Token);
 public sealed record OutlookMeetingRequest(string Tenant, string Mailbox, DateTimeOffset StartsAt, int Minutes = 60, string Subject = "Rencontre d'équipe");
 
 /// <summary>
-/// Outils de démonstration (désactivés hors démo) : générer les liens que recevraient les candidats,
-/// simuler un intervieweur qui ajoute une rencontre dans Outlook, et vérifier les invariants.
+/// Demo tools (disabled outside demo mode): generate the links candidates would receive,
+/// simulate an interviewer adding a meeting in Outlook, and check the invariants.
 /// </summary>
 public static class DemoEndpoints
 {
@@ -49,7 +49,7 @@ public static class DemoEndpoints
             });
         });
 
-        // Simule : l'intervieweur ajoute une rencontre dans Outlook, puis Graph appelle notre webhook.
+        // Simulates: the interviewer adds a meeting in Outlook, then Graph calls our webhook.
         g.MapPost("/outlook/meetings", async (OutlookMeetingRequest req, RentreeDb db, FakeGraphCalendar graph, GraphWebhookIngest ingest, CancellationToken ct) =>
         {
             var t = await db.Tenants.FirstOrDefaultAsync(x => x.Slug == req.Tenant, ct);
@@ -73,7 +73,7 @@ public static class DemoEndpoints
             return Results.NoContent();
         });
 
-        // Ce que contient l'agenda Exchange d'un intervieweur (entrevues de la plateforme et rencontres perso).
+        // What an interviewer's Exchange calendar contains (platform interviews and personal meetings).
         g.MapGet("/outlook/{mailbox}", (string mailbox, FakeGraphCalendar graph) =>
             graph.Events(mailbox).OrderBy(e => e.Start).Select(e => new { e.Id, e.Start, e.End, e.Subject, own = e.BookingKey is not null, e.JoinUrl }));
 
@@ -105,7 +105,7 @@ public static class DemoEndpoints
                 tenants = perTenant,
                 invariants = new
                 {
-                    // Le compteur de chaque plage = nombre réel de réservations confirmées.
+                    // Each slot's counter = actual number of confirmed bookings.
                     slotCounterMismatches = await Scalar(db, """
                         SELECT count(*)::int AS "Value" FROM "Slots" s
                         WHERE s."BookedCount" <> (SELECT count(*) FROM "Bookings" b WHERE b."SlotId" = s."Id" AND b."Status" = 0)
@@ -133,7 +133,7 @@ public static class DemoEndpoints
     }
 
     private static Task<int> Scalar(RentreeDb db, string sql, CancellationToken ct) =>
-#pragma warning disable EF1002 // SQL constant, aucune entrée utilisateur
+#pragma warning disable EF1002 // constant SQL, no user input
         db.Database.SqlQueryRaw<int>(sql).SingleAsync(ct);
 #pragma warning restore EF1002
 }
