@@ -51,7 +51,7 @@ public static class SlotClaims
             WHERE "Id" = (
                 SELECT "Id" FROM "Slots"
                 WHERE "TenantId" = @tenant AND "CampaignId" = @campaign AND {timeFilter}
-                  AND "Status" = 0 AND "BookedCount" < "Capacity"
+                  AND "Status" = 0 AND "BookedCount" < "Capacity" AND "StartsAt" > now()
                   AND (@exclude::uuid IS NULL OR "InterviewerId" <> @exclude::uuid)
                 ORDER BY {order}
                 LIMIT 1
@@ -71,9 +71,12 @@ public static class SlotClaims
 
     /// <summary>According to the committed state (READ COMMITTED), is there at least one spot matching the request?</summary>
     private static Task<bool> AnyOpenAsync(RentreeDb db, Guid tenantId, Guid campaignId, DateTimeOffset at,
-        bool firstAvailable, Guid? excludeInterviewer, CancellationToken ct) =>
-        db.Slots.IgnoreQueryFilters().AnyAsync(s => s.TenantId == tenantId && s.CampaignId == campaignId
-            && (firstAvailable ? s.StartsAt >= at : s.StartsAt == at)
+        bool firstAvailable, Guid? excludeInterviewer, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return db.Slots.IgnoreQueryFilters().AnyAsync(s => s.TenantId == tenantId && s.CampaignId == campaignId
+            && (firstAvailable ? s.StartsAt >= at : s.StartsAt == at) && s.StartsAt > now
             && (excludeInterviewer == null || s.InterviewerId != excludeInterviewer)
             && s.Status == Domain.SlotStatus.Open && s.BookedCount < s.Capacity, ct);
+    }
 }

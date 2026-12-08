@@ -47,9 +47,13 @@ public sealed class AvailabilityQuery(RentreeDb db, ITenantContext tenant, Hybri
 
     private string Key(Guid campaignId) => $"times:{tenant.TenantId:N}:{campaignId:N}";
 
-    private static IQueryable<Slot> Open(RentreeDb db, Guid campaignId) =>
-        db.Slots.AsNoTracking()
-            .Where(s => s.CampaignId == campaignId && s.Status == SlotStatus.Open && s.BookedCount < s.Capacity);
+    /// <summary>Bookable slots: open, with room, and not already started.</summary>
+    private static IQueryable<Slot> Open(RentreeDb db, Guid campaignId)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return db.Slots.AsNoTracking()
+            .Where(s => s.CampaignId == campaignId && s.Status == SlotStatus.Open && s.BookedCount < s.Capacity && s.StartsAt > now);
+    }
 
     private static IQueryable<IGrouping<TimeKey, Slot>> ByTime(IQueryable<Slot> q) =>
         q.GroupBy(s => new TimeKey { StartsAt = s.StartsAt, EndsAt = s.EndsAt });

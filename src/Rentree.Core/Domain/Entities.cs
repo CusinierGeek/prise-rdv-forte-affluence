@@ -12,7 +12,12 @@ public enum ConflictResolution
     AskCandidate = 1,
 }
 
-public enum SlotStatus { Open = 0, Blocked = 1 }
+/// <summary>
+/// <see cref="Blocked"/>: an Outlook meeting overlaps the slot; it reopens when the meeting goes away.
+/// <see cref="Withdrawn"/>: the interviewer removed one of our interviews from Outlook, i.e. said they will not be
+/// there. No Outlook meeting backs that decision, so reconciliation must never reopen it.
+/// </summary>
+public enum SlotStatus { Open = 0, Blocked = 1, Withdrawn = 2 }
 
 public enum BookingStatus { Confirmed = 0, NeedsReschedule = 1, Cancelled = 2 }
 

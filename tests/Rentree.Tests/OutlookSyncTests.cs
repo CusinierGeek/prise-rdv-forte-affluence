@@ -79,7 +79,7 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
 
         await app.DrainAsync();
 
-        Assert.True(app.Graph.ThrottledCount > 0, "le scénario doit provoquer des 429");
+        Assert.True(app.Graph.ThrottledCount > 0, "the scenario must trigger 429s");
         Assert.Equal(8, app.Graph.InvitationsSent);
         Assert.Equal(0, app.Graph.DuplicateInvitations);
     }
@@ -193,7 +193,7 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
         var booking = await BookingAsync(app);
         Assert.Equal(BookingStatus.Confirmed, booking.Status);
         Assert.NotEqual(slot.Id, booking.SlotId);
-        Assert.Equal(SlotStatus.Blocked, (await SlotAsync(app, slot.Id)).Status); // their slot is not offered again
+        Assert.Equal(SlotStatus.Withdrawn, (await SlotAsync(app, slot.Id)).Status); // their slot is not offered again
         Assert.Equal(2, app.Graph.InvitationsSent);
         Assert.Equal(0, app.Graph.CancellationsSent); // we cancelled nothing: Exchange did
     }
@@ -229,6 +229,97 @@ public sealed class OutlookSyncTests(PostgresFixture pg)
 
         Assert.Equal(SlotStatus.Blocked, (await SlotAsync(app, slot.Id)).Status);
         Assert.NotEqual(slot.Id, (await BookingAsync(app)).SlotId); // reassigned
+    }
+
+    [Fact]
+    public async Task Slot_of_an_interview_deleted_in_Outlook_stays_withdrawn_after_reconciliation()
+    {
+        await using var app = await TestApp.StartAsync(pg);
+        var (slot, _) = await BookFirstAsync(app, "college-horizon");
+        await app.DrainAsync();
+        var interview = Assert.Single(app.Graph.Events(slot.Interviewer!.Mailbox));
+        app.Graph.DeleteFromOutlook(slot.Interviewer.Mailbox, interview.Id);
+        await NotifyAsync(app, slot, interview.Id, "deleted");
+        await app.DrainAsync();
+
+        // No Outlook meeting backs the withdrawal: reconciliation must not take it for a stale block.
+        await app.Services.GetRequiredService<ReconciliationScheduler>().ScheduleAllAsync(CancellationToken.None);
+        await app.DrainAsync();
+
+        Assert.Equal(SlotStatus.Withdrawn, (await SlotAsync(app, slot.Id)).Status);
+    }
+
+    [Fact]
+    public async Task Interview_moved_in_Outlook_to_another_of_the_interviewer_slots_the_booking_follows()
+    {
+        await using var app = await TestApp.StartAsync(pg);
+        var (slot, _) = await BookFirstAsync(app, "college-horizon");
+        await app.DrainAsync();
+        var interview = Assert.Single(app.Graph.Events(slot.Interviewer!.Mailbox));
+        var later = (await app.SlotsAsync(slot.TenantId)).First(s => s.InterviewerId == slot.InterviewerId && s.StartsAt > slot.StartsAt);
+
+        app.Graph.MoveInOutlook(slot.Interviewer.Mailbox, interview.Id, later.StartsAt, later.EndsAt); // Exchange updates the candidate
+        await NotifyAsync(app, slot, interview.Id, "updated");
+        await app.DrainAsync();
+
+        var booking = await BookingAsync(app);
+        Assert.Equal(BookingStatus.Confirmed, booking.Status);
+        Assert.Equal(later.Id, booking.SlotId);
+        Assert.Equal(interview.Id, booking.CalendarEventId);           // same Outlook event
+        Assert.Equal(0, (await SlotAsync(app, slot.Id)).BookedCount);
+        Assert.Equal(SlotStatus.Open, (await SlotAsync(app, slot.Id)).Status);
+        Assert.Equal(1, (await SlotAsync(app, later.Id)).BookedCount);
+        Assert.Equal((1, 0), (app.Graph.InvitationsSent, app.Graph.CancellationsSent));
+    }
+
+    [Fact]
+    public async Task Interview_moved_in_Outlook_to_a_time_not_offered_is_resolved_like_a_conflict()
+    {
+        await using var app = await TestApp.StartAsync(pg); // ReassignThenAsk
+        var (slot, _) = await BookFirstAsync(app, "college-horizon");
+        await app.DrainAsync();
+        var interview = Assert.Single(app.Graph.Events(slot.Interviewer!.Mailbox));
+
+        app.Graph.MoveInOutlook(slot.Interviewer.Mailbox, interview.Id, slot.StartsAt.AddMinutes(7), slot.EndsAt.AddMinutes(7));
+        await NotifyAsync(app, slot, interview.Id, "updated");
+        await app.DrainAsync();
+
+        var booking = await BookingAsync(app);
+        Assert.Equal(BookingStatus.Confirmed, booking.Status);
+        var newSlot = await SlotAsync(app, booking.SlotId);
+        Assert.Equal(slot.StartsAt, newSlot.StartsAt);                    // the booked time, with a colleague
+        Assert.NotEqual(slot.InterviewerId, newSlot.InterviewerId);
+        Assert.DoesNotContain(app.Graph.Events(slot.Interviewer.Mailbox), CalendarConventions.IsOwn); // moved event cancelled
+        Assert.Equal((2, 1), (app.Graph.InvitationsSent, app.Graph.CancellationsSent));
+        Assert.Equal(SlotStatus.Withdrawn, (await SlotAsync(app, slot.Id)).Status);
+        Assert.Equal(0, (await SlotAsync(app, slot.Id)).BookedCount);
+    }
+
+    [Fact]
+    public async Task Cancellation_racing_an_Outlook_reassignment_keeps_every_slot_counter_exact()
+    {
+        await using var app = await TestApp.StartAsync(pg); // ReassignThenAsk
+        var (tenant, _) = await app.TenantAsync("college-horizon");
+        var slots = await app.SlotsAsync(tenant.Id);
+        var times = slots.Select(s => s.StartsAt).Distinct().Take(12).ToList();
+
+        foreach (var time in times)
+        {
+            var candidate = await app.CandidateAsync("college-horizon");
+            var slot = await app.SlotOfAsync(await app.BookAsync(candidate, time));
+            await app.DrainAsync();
+
+            // The candidate cancels while the interviewer's Outlook meeting moves the booking to the colleague.
+            await Task.WhenAll(
+                Task.Run(() => app.InTenant(candidate.TenantId, sp => sp.GetRequiredService<BookingService>().CancelAsync(candidate, CancellationToken.None))),
+                Task.Run(async () => { await AddMeetingFromOutlookAsync(app, slot, minutes: 30); await app.DrainAsync(); }));
+            await app.DrainAsync();
+        }
+
+        var mismatches = await app.Db(db => db.Slots.IgnoreQueryFilters().Where(s => s.TenantId == tenant.Id)
+            .CountAsync(s => s.BookedCount != db.Bookings.IgnoreQueryFilters().Count(b => b.SlotId == s.Id && b.Status == BookingStatus.Confirmed)));
+        Assert.Equal(0, mismatches);
+        Assert.Equal(0, await app.Db(db => db.Bookings.IgnoreQueryFilters().CountAsync(b => b.Status == BookingStatus.Confirmed)));
     }
 
     // ---------- helpers ----------

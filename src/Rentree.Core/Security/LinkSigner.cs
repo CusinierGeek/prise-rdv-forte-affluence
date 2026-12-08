@@ -27,7 +27,7 @@ public sealed class LinkSigner
         if (string.IsNullOrWhiteSpace(options.Value.SigningKey))
             throw new InvalidOperationException("Links:SigningKey is required.");
         _key = Convert.FromBase64String(options.Value.SigningKey);
-        if (_key.Length < 32) throw new InvalidOperationException("Links:SigningKey doit faire au moins 256 bits.");
+        if (_key.Length < 32) throw new InvalidOperationException("Links:SigningKey must be at least 256 bits.");
         _version = options.Value.KeyVersion;
     }
 

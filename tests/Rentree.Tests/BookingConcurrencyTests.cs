@@ -108,4 +108,28 @@ public sealed class FirstAvailableTests(PostgresFixture pg)
         Assert.Equal(30, results.Count(r => r.Outcome == BookingOutcome.SlotTaken));
         Assert.Equal(0, await app.Db(db => db.Slots.IgnoreQueryFilters().CountAsync(s => s.TenantId == tenant.Id && s.BookedCount != 1)));
     }
+
+    [Fact]
+    public async Task Times_already_past_are_neither_listed_nor_bookable()
+    {
+        await using var app = await TestApp.StartAsync(pg);
+        var (tenant, campaign) = await app.TenantAsync("college-horizon");
+        var first = (await app.SlotsAsync(tenant.Id))[0];
+        var past = DateTimeOffset.UtcNow.AddDays(-1);
+        await app.Db(db => db.Slots.IgnoreQueryFilters().Where(s => s.TenantId == tenant.Id && s.StartsAt == first.StartsAt)
+            .ExecuteUpdateAsync(u => u.SetProperty(s => s.StartsAt, past).SetProperty(s => s.EndsAt, past.AddMinutes(30))));
+
+        var times = await app.InTenant(tenant.Id, sp => sp.GetRequiredService<AvailabilityQuery>().OpenTimesAsync(campaign.Id, CancellationToken.None).AsTask());
+        Assert.DoesNotContain(times, t => t.StartsAt <= DateTimeOffset.UtcNow);
+
+        var booked = await app.BookAsync(await app.CandidateAsync("college-horizon"), past);
+        Assert.Equal(BookingOutcome.NotFound, booked.Outcome);
+
+        // First available from a past instant: the first FUTURE time.
+        var candidate = await app.CandidateAsync("college-horizon");
+        var firstFree = await app.InTenant(tenant.Id, sp => sp.GetRequiredService<BookingService>()
+            .BookFirstAvailableAsync(candidate, past.AddHours(-1), CancellationToken.None));
+        Assert.Equal(BookingOutcome.Booked, firstFree.Outcome);
+        Assert.True(firstFree.Booking!.StartsAt > DateTimeOffset.UtcNow);
+    }
 }
