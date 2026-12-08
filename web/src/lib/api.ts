@@ -49,9 +49,16 @@ export async function postBooking(token: string, body: { startsAt: string | null
   throw new Error(`API ${res.status}`);
 }
 
-export async function postCancel(token: string) {
+/** "gone": there was no active booking left to cancel (cancelled in another tab, or moved by an Outlook conflict). */
+export type CancelOutcome = "cancelled" | "gone" | "invalid";
+
+export async function postCancel(token: string): Promise<CancelOutcome> {
   const res = await call(`/api/b/${encodeURIComponent(token)}/cancel`, { method: "POST" });
-  return res.status === 204;
+  if (res.status === 204) return "cancelled";
+  // The API answers "No active booking" as problem+json; a bare 404 means a wrong API_URL or a missing route.
+  if (res.status === 404 && res.headers.get("content-type")?.includes("application/problem+json")) return "gone";
+  if (res.status === 401) return "invalid";
+  throw new Error(`API ${res.status}`);
 }
 
 // --- Demo only ---
@@ -64,7 +71,9 @@ export async function getDemoTenants(): Promise<DemoTenant[]> {
 
 export async function createDemoLink(tenant: string): Promise<string> {
   const res = await call("/dev/links", { method: "POST", body: JSON.stringify({ tenant, count: 1 }) });
-  const [link] = await res.json();
+  if (!res.ok) throw new Error(`API ${res.status}`);
+  const [link]: { token?: string }[] = await res.json();
+  if (!link?.token) throw new Error("API returned no link");
   return link.token;
 }
 
